@@ -1,5 +1,5 @@
 ---
 type: tool_used
-tool: mcp__plugin_loops_loops__list
+tool: mcp__plugin_dogear_dogear__list
 min: 1
 ---

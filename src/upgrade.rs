@@ -1,8 +1,8 @@
-//! `loops upgrade`: the latest release, when it is newer than this
+//! `dogear upgrade`: the latest release, when it is newer than this
 //! binary, installed over it by the installer built in, `docs/install.sh`,
-//! and the new binary's `loops setup --refresh` then run to update the
+//! and the new binary's `dogear setup --refresh` then run to update the
 //! Herdr mod, the Antigravity plugin and the Pi extension where they're
-//! installed. A binary Homebrew installed is left to Homebrew. `loops mcp`
+//! installed. A binary Homebrew installed is left to Homebrew. `dogear mcp`
 //! starts it in the background at most once a day. The network is reached
 //! only through `curl`, as the installer does.
 
@@ -22,11 +22,11 @@ use std::{env, fs, thread};
 const INSTALL_SH: &str = include_str!("../docs/install.sh");
 
 /// Where GitHub names the latest release, which the installer asks too.
-const LATEST: &str = "https://api.github.com/repos/lineofflight/loops/releases/latest";
+const LATEST: &str = "https://api.github.com/repos/lineofflight/dogear/releases/latest";
 
 const VERSION: &str = env!("CARGO_PKG_VERSION");
 
-/// The file in the state directory saying when `loops mcp` last started
+/// The file in the state directory saying when `dogear mcp` last started
 /// an upgrade, in seconds since the epoch.
 const CHECKED: &str = "upgrade-checked";
 
@@ -36,7 +36,7 @@ const DAY: u64 = 24 * 60 * 60;
 /// false if it failed.
 pub fn run() -> bool {
     upgrade().unwrap_or_else(|e| {
-        eprintln!("loops: {e}");
+        eprintln!("dogear: {e}");
         false
     })
 }
@@ -44,29 +44,29 @@ pub fn run() -> bool {
 fn upgrade() -> Result<bool, String> {
     let exe = exe().map_err(|e| format!("can't find this binary: {e}"))?;
     if homebrew(&exe) {
-        say("Homebrew installed loops, so upgrade it with: brew upgrade loops");
+        say("Homebrew installed Dogear, so upgrade it with: brew upgrade dogear");
         return Ok(true);
     }
     let latest = latest()?;
     if !newer(&latest, VERSION) {
-        say(&format!("loops v{VERSION} is up to date"));
+        say(&format!("dogear v{VERSION} is up to date"));
         return Ok(true);
     }
     let dir = exe.parent().ok_or("this binary is in no directory")?;
     install(dir, &latest)?;
     // The new binary has the new mod and plugin built in. It says what
     // failed itself.
-    let refreshed = Command::new(dir.join("loops"))
+    let refreshed = Command::new(dir.join("dogear"))
         .args(["setup", "--refresh"])
         .stdin(Stdio::null())
         .status();
     say(&format!(
-        "Upgraded loops v{VERSION} to v{}",
+        "Upgraded dogear v{VERSION} to v{}",
         latest.trim_start_matches('v')
     ));
     match refreshed {
         Ok(status) => Ok(status.success()),
-        Err(e) => Err(format!("can't run the new loops: {e}")),
+        Err(e) => Err(format!("can't run the new dogear: {e}")),
     }
 }
 
@@ -150,8 +150,8 @@ fn newer(latest: &str, current: &str) -> bool {
 fn install(dir: &Path, tag: &str) -> Result<(), String> {
     let failed = || format!("could not install {tag}");
     let mut sh = Command::new("sh")
-        .env("LOOPS_VERSION", tag)
-        .env("LOOPS_INSTALL_DIR", dir)
+        .env("DOGEAR_VERSION", tag)
+        .env("DOGEAR_INSTALL_DIR", dir)
         .stdin(Stdio::piped())
         .stdout(Stdio::null())
         .spawn()
@@ -175,13 +175,13 @@ fn now() -> u64 {
         .unwrap_or_default()
 }
 
-/// For `loops mcp`: `loops upgrade`, at most once a day, started on its
+/// For `dogear mcp`: `dogear upgrade`, at most once a day, started on its
 /// own and left to finish after the server, without a word on the
 /// server's stdout, where the agent reads it. One that fails is tried
-/// again the next day. Not when `LOOPS_NO_UPDATE` is set, nor for
+/// again the next day. Not when `DOGEAR_NO_UPDATE` is set, nor for
 /// Homebrew's binary.
 pub fn check_daily() {
-    if env::var_os("LOOPS_NO_UPDATE").is_some_and(|off| !off.is_empty()) {
+    if env::var_os("DOGEAR_NO_UPDATE").is_some_and(|off| !off.is_empty()) {
         return;
     }
     let Ok(exe) = exe() else { return };
@@ -257,12 +257,12 @@ mod tests {
     #[test]
     fn homebrew_s_binary_is_in_its_cellar() {
         assert!(homebrew(Path::new(
-            "/opt/homebrew/Cellar/loops/0.1.0/bin/loops"
+            "/opt/homebrew/Cellar/dogear/0.1.0/bin/dogear"
         )));
         assert!(homebrew(Path::new(
-            "/home/linuxbrew/.linuxbrew/Cellar/loops/0.1.0/bin/loops"
+            "/home/linuxbrew/.linuxbrew/Cellar/dogear/0.1.0/bin/dogear"
         )));
-        assert!(!homebrew(Path::new("/Users/me/.local/bin/loops")));
-        assert!(!homebrew(Path::new("/Users/me/Cellars/loops")));
+        assert!(!homebrew(Path::new("/Users/me/.local/bin/dogear")));
+        assert!(!homebrew(Path::new("/Users/me/Cellars/dogear")));
     }
 }

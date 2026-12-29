@@ -1,24 +1,24 @@
 #!/bin/sh
-# Install loops from its GitHub releases, for macOS or Linux:
+# Install Dogear from its GitHub releases, for macOS or Linux:
 #
-#   curl -fsSL https://lineofflight.dev/loops/install.sh | sh
+#   curl -fsSL https://lineofflight.dev/dogear/install.sh | sh
 #
-# LOOPS_VERSION           the release, like v0.1.0 (default: the latest)
-# LOOPS_INSTALL_DIR       where it goes (default: ${XDG_BIN_HOME:-$HOME/.local/bin})
-# LOOPS_RELEASE_BASE_URL  where the releases are, for tests
-#                         (default: https://github.com/lineofflight/loops/releases/download)
+# DOGEAR_VERSION           the release, like v0.1.0 (default: the latest)
+# DOGEAR_INSTALL_DIR       where it goes (default: ${XDG_BIN_HOME:-$HOME/.local/bin})
+# DOGEAR_RELEASE_BASE_URL  where the releases are, for tests
+#                          (default: https://github.com/lineofflight/dogear/releases/download)
 set -eu
 
 fail() {
-  echo "loops install: $*" >&2
+  echo "dogear install: $*" >&2
   exit 1
 }
 
 # Everything runs from here, so a download cut short runs nothing.
 main() {
-  repo=lineofflight/loops
-  base=${LOOPS_RELEASE_BASE_URL:-https://github.com/$repo/releases/download}
-  dir=${LOOPS_INSTALL_DIR:-${XDG_BIN_HOME:-$HOME/.local/bin}}
+  repo=lineofflight/dogear
+  base=${DOGEAR_RELEASE_BASE_URL:-https://github.com/$repo/releases/download}
+  dir=${DOGEAR_INSTALL_DIR:-${XDG_BIN_HOME:-$HOME/.local/bin}}
 
   case $(uname -s) in
     Darwin) os=apple-darwin ;;
@@ -31,7 +31,7 @@ main() {
     *) fail "no release for $(uname -m)" ;;
   esac
 
-  version=${LOOPS_VERSION:-}
+  version=${DOGEAR_VERSION:-}
   if [ -z "$version" ]; then
     version=$(curl -fsSL "https://api.github.com/repos/$repo/releases/latest" |
       sed -n 's/.*"tag_name": *"\([^"]*\)".*/\1/p' | head -n 1)
@@ -42,8 +42,8 @@ main() {
     *) version=v$version ;;
   esac
 
-  file=loops-$version-$arch-$os.tar.gz
-  tmp=$(mktemp -d "${TMPDIR:-/tmp}/loops-install.XXXXXX")
+  file=dogear-$version-$arch-$os.tar.gz
+  tmp=$(mktemp -d "${TMPDIR:-/tmp}/dogear-install.XXXXXX")
   staged=
   trap 'rm -rf "$tmp"; [ -z "$staged" ] || rm -f "$staged"' EXIT
   trap 'exit 130' INT TERM
@@ -64,15 +64,15 @@ main() {
   fi
   [ "$actual" = "$expected" ] || fail "checksum mismatch for $file"
 
-  tar -xzf "$tmp/$file" -C "$tmp" loops
+  tar -xzf "$tmp/$file" -C "$tmp" dogear
   mkdir -p "$dir"
-  staged=$dir/.loops.$$
-  cp "$tmp/loops" "$staged"
+  staged=$dir/.dogear.$$
+  cp "$tmp/dogear" "$staged"
   chmod 755 "$staged"
-  mv -f "$staged" "$dir/loops"
+  mv -f "$staged" "$dir/dogear"
   staged=
 
-  echo "Installed loops $version to $dir/loops"
+  echo "Installed dogear $version to $dir/dogear"
   case :$PATH: in
     *:"$dir":*) ;;
     *)
@@ -82,8 +82,8 @@ main() {
   esac
   echo
   echo "Next, add it to your agents (Claude Code, Codex, Antigravity, Pi) and Herdr:"
-  echo "  loops setup"
-  echo "Other agents take the server command: loops mcp"
+  echo "  dogear setup"
+  echo "Other agents take the server command: dogear mcp"
 }
 
 main "$@"

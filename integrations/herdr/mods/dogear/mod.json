@@ -1,0 +1,6 @@
+{
+  "place": "none",
+  "title": "dogear",
+  "overlay": { "kind": "window", "frame": "none" },
+  "palette": [{ "title": "Dogear", "command": "mod.open", "args": { "name": "dogear" }, "words": "dogear open loops" }]
+}

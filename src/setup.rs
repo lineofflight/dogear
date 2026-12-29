@@ -1,7 +1,7 @@
-//! `loops setup`: adds loops to each agent on PATH, Claude Code, Codex,
+//! `dogear setup`: adds Dogear to each agent on PATH, Claude Code, Codex,
 //! Antigravity and Pi, and the Herdr mod when Herdr is here, one line each.
 //! Run again, it changes nothing. A target that fails says why, and the
-//! rest still run. `loops setup --refresh`, which `loops upgrade` runs
+//! rest still run. `dogear setup --refresh`, which `dogear upgrade` runs
 //! with the new binary, updates only the mod, the Antigravity plugin and
 //! the Pi extension, where they're installed.
 
@@ -22,9 +22,9 @@ pub enum Outcome {
 /// What a target is asked to do.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Mode {
-    /// Add loops, unless it's there.
+    /// Add Dogear, unless it's there.
     Setup,
-    /// After an upgrade, update what is installed, never adding loops
+    /// After an upgrade, update what is installed, never adding Dogear
     /// where it isn't: someone who removed it keeps it removed.
     Refresh,
 }
@@ -42,16 +42,16 @@ pub const AGY_FILES: [(&str, &str); 2] = [agy_file!("plugin.json"), agy_file!("r
 /// The server in Codex's config: the Herdr terminal passed on, so the
 /// mirror works, and the tools approved, which `codex exec` otherwise
 /// refuses to call.
-pub const CODEX_TABLE: &str = r#"[mcp_servers.loops]
-command = "loops"
+pub const CODEX_TABLE: &str = r#"[mcp_servers.dogear]
+command = "dogear"
 args = ["mcp"]
 env_vars = ["HC_TERMINAL_ID"]
 default_tools_approval_mode = "approve"
 "#;
 
-/// The Pi extension, as `integrations/pi/loops.ts` has it, which
+/// The Pi extension, as `integrations/pi/dogear.ts` has it, which
 /// registers the server with the session's id.
-pub const PI_EXTENSION: &str = include_str!("../integrations/pi/loops.ts");
+pub const PI_EXTENSION: &str = include_str!("../integrations/pi/dogear.ts");
 
 type Target = (&'static str, fn() -> Result<Outcome, String>, &'static str);
 
@@ -63,7 +63,7 @@ const TARGETS: [Target; 5] = [
     (
         "Herdr",
         || herdr::setup(Mode::Setup),
-        r#"; open it once on each layout you use: herdr-app do mod.open '{"name":"loops"}'"#,
+        r#"; open it once on each layout you use: herdr-app do mod.open '{"name":"dogear"}'"#,
     ),
 ];
 
@@ -87,7 +87,7 @@ pub fn run() -> bool {
 /// Updates the Antigravity plugin, the Pi extension and the Herdr mod
 /// where they're installed, to this binary's, saying nothing but what
 /// failed; false if any did. Claude Code and Codex only point at
-/// `loops mcp`, so they need nothing. The live mod isn't reloaded: Herdr
+/// `dogear mcp`, so they need nothing. The live mod isn't reloaded: Herdr
 /// loads the new files the next time it opens it.
 pub fn refresh() -> bool {
     let agy = agy(Mode::Refresh).map_err(|e| eprintln!("Antigravity: failed: {e}"));
@@ -138,14 +138,14 @@ fn run_cli(bin: &Path, args: &[&str]) -> Result<String, String> {
     Err(format!("{name} {} failed: {said}", args.join(" ")))
 }
 
-/// Claude Code: `loops mcp` registered user-wide. `claude mcp add`
+/// Claude Code: `dogear mcp` registered user-wide. `claude mcp add`
 /// refuses a name its user config already has, which leaves that alone.
 fn claude() -> Result<Outcome, String> {
     let Some(bin) = on_path("claude") else {
         return Ok(Outcome::NotFound);
     };
     let args = [
-        "mcp", "add", "--scope", "user", "loops", "--", "loops", "mcp",
+        "mcp", "add", "--scope", "user", "dogear", "--", "dogear", "mcp",
     ];
     match run_cli(&bin, &args) {
         Ok(_) => Ok(Outcome::SetUp),
@@ -155,13 +155,13 @@ fn claude() -> Result<Outcome, String> {
 }
 
 /// Codex: `CODEX_TABLE` appended to its config, as `codex mcp add` can't
-/// say either of its last two lines, unless Codex has a `loops` server
+/// say either of its last two lines, unless Codex has a `dogear` server
 /// already. If Codex can't read the config after, it is put back.
 fn codex() -> Result<Outcome, String> {
     let Some(bin) = on_path("codex") else {
         return Ok(Outcome::NotFound);
     };
-    if codex_has_loops(&bin)? {
+    if codex_has_dogear(&bin)? {
         return Ok(Outcome::AlreadySetUp);
     }
     let home = env::var_os("CODEX_HOME")
@@ -188,7 +188,7 @@ fn codex() -> Result<Outcome, String> {
         .and_then(|()| fs::OpenOptions::new().create(true).append(true).open(&file))
         .and_then(|mut config| config.write_all(text.as_bytes()))
         .map_err(|e| format!("can't write {}: {e}", file.display()))?;
-    let read = codex_has_loops(&bin).and_then(|has| {
+    let read = codex_has_dogear(&bin).and_then(|has| {
         has.then_some(Outcome::SetUp)
             .ok_or_else(|| format!("Codex did not find the server added to {}", file.display()))
     });
@@ -205,16 +205,16 @@ fn codex() -> Result<Outcome, String> {
     read
 }
 
-fn codex_has_loops(bin: &Path) -> Result<bool, String> {
+fn codex_has_dogear(bin: &Path) -> Result<bool, String> {
     let listed = run_cli(bin, &["mcp", "list", "--json"])?;
     let servers: Value = serde_json::from_str(&listed)
         .map_err(|e| format!("can't read what codex mcp list --json printed: {e}"))?;
     Ok(servers
         .as_array()
-        .is_some_and(|servers| servers.iter().any(|server| server["name"] == "loops")))
+        .is_some_and(|servers| servers.iter().any(|server| server["name"] == "dogear")))
 }
 
-/// Antigravity: `loops mcp` registered as a server of its own, and the
+/// Antigravity: `dogear mcp` registered as a server of its own, and the
 /// plugin built in, installed and enabled, unless the installed one is the
 /// same and enabled already. A server there already keeps its settings,
 /// and setup only turns it on. A refresh updates only an enabled plugin, as
@@ -230,7 +230,7 @@ fn agy(mode: Mode) -> Result<Outcome, String> {
         .map_err(|e| format!("can't read what agy plugin list --json printed: {e}"))?;
     let plugin = plugins
         .as_array()
-        .and_then(|plugins| plugins.iter().find(|plugin| plugin["name"] == "loops"));
+        .and_then(|plugins| plugins.iter().find(|plugin| plugin["name"] == "dogear"));
     let enabled = plugin.is_some_and(|plugin| plugin["enabled"] == true);
     if mode == Mode::Refresh && !enabled {
         return Ok(Outcome::NotFound);
@@ -242,11 +242,11 @@ fn agy(mode: Mode) -> Result<Outcome, String> {
     // The server first: should it fail, an old plugin still brings its own.
     let server_changed = match agy_server(&bin)? {
         None => {
-            run_cli(&bin, &["mcp", "add", "loops", "loops", "mcp"])?;
+            run_cli(&bin, &["mcp", "add", "dogear", "dogear", "mcp"])?;
             true
         }
         Some(false) if mode == Mode::Setup => {
-            run_cli(&bin, &["mcp", "enable", "loops"])?;
+            run_cli(&bin, &["mcp", "enable", "dogear"])?;
             true
         }
         Some(_) => false,
@@ -261,18 +261,18 @@ fn agy(mode: Mode) -> Result<Outcome, String> {
     if !current {
         install_agy(&bin)?;
     }
-    run_cli(&bin, &["plugin", "enable", "loops"])?;
+    run_cli(&bin, &["plugin", "enable", "dogear"])?;
     Ok(Outcome::SetUp)
 }
 
-/// Whether Antigravity's `loops` server is enabled, `None` without one.
+/// Whether Antigravity's `dogear` server is enabled, `None` without one.
 /// `agy mcp list` has no `--json`, only a table: name, type, status,
 /// command.
 fn agy_server(bin: &Path) -> Result<Option<bool>, String> {
     let listed = run_cli(bin, &["mcp", "list"])?;
     Ok(listed.lines().find_map(|line| {
         let mut columns = line.split_whitespace();
-        (columns.next() == Some("loops")).then(|| columns.nth(1) != Some("disabled"))
+        (columns.next() == Some("dogear")).then(|| columns.nth(1) != Some("disabled"))
     }))
 }
 
@@ -289,10 +289,10 @@ pub(crate) fn same_files(dir: &Path, files: &[(&str, &str)]) -> bool {
 /// folder is written through or installed; it goes when this returns.
 fn install_agy(bin: &Path) -> Result<(), String> {
     let staged = tempfile::Builder::new()
-        .prefix("loops-setup-")
+        .prefix("dogear-setup-")
         .tempdir()
         .map_err(|e| format!("can't make a temporary folder: {e}"))?;
-    let plugin = staged.path().join("loops");
+    let plugin = staged.path().join("dogear");
     for (name, text) in AGY_FILES {
         let file = plugin.join(name);
         fs::create_dir_all(file.parent().unwrap_or(&plugin))
@@ -305,7 +305,7 @@ fn install_agy(bin: &Path) -> Result<(), String> {
 
 /// Pi: the extension built in, in its `extensions` folder, unless the one
 /// there is the same or a link, most likely to a checkout, which is left
-/// alone. A refresh updates only a file already there. A `loops` server in
+/// alone. A refresh updates only a file already there. A `dogear` server in
 /// Pi's `mcp.json` wins over the extension's but gets no session id, so
 /// setup points it out, leaving it as it is.
 fn pi(mode: Mode) -> Result<Outcome, String> {
@@ -313,15 +313,15 @@ fn pi(mode: Mode) -> Result<Outcome, String> {
         return Ok(Outcome::NotFound);
     }
     let home = pi_home().ok_or("no home directory to find Pi's in")?;
-    let (dir, name) = (home.join("extensions"), "loops.ts");
+    let (dir, name) = (home.join("extensions"), "dogear.ts");
     let file = dir.join(name);
     if mode == Mode::Refresh && fs::symlink_metadata(&file).is_err() {
         return Ok(Outcome::NotFound);
     }
     let config = home.join("mcp.json");
-    if mode == Mode::Setup && has_loops_server(&config) {
+    if mode == Mode::Setup && has_dogear_server(&config) {
         say(&format!(
-            "Pi: {} has a loops server, used in place of the extension's; remove it to keep a ledger per session",
+            "Pi: {} has a dogear server, used in place of the extension's; remove it to keep a ledger per session",
             config.display()
         ));
     }
@@ -347,11 +347,11 @@ fn pi_home() -> Option<PathBuf> {
     }
 }
 
-/// Whether the `mcp.json` at `config` defines a `loops` server; false if
+/// Whether the `mcp.json` at `config` defines a `dogear` server; false if
 /// it can't be read.
-fn has_loops_server(config: &Path) -> bool {
+fn has_dogear_server(config: &Path) -> bool {
     fs::read(config)
         .ok()
         .and_then(|text| serde_json::from_slice::<Value>(&text).ok())
-        .is_some_and(|config| config["mcpServers"]["loops"].is_object())
+        .is_some_and(|config| config["mcpServers"]["dogear"].is_object())
 }

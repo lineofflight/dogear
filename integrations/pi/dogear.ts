@@ -1,8 +1,8 @@
-// loops for Pi. Installed and managed by `loops setup`: setup and upgrades
+// Dogear for Pi. Installed and managed by `dogear setup`: setup and upgrades
 // overwrite this file, so don't edit it.
 // @ts-nocheck
 
-// Registers `loops mcp` with the session's id, which Pi gives its shell
+// Registers `dogear mcp` with the session's id, which Pi gives its shell
 // commands but not its MCP servers, so each session keeps its own ledger.
 export default function (pi) {
   // Fires on startup, reload, new, resume and fork.
@@ -11,8 +11,8 @@ export default function (pi) {
     if (process.argv.includes("--no-mcp")) return;
     try {
       const id = ctx?.sessionManager?.getSessionId?.();
-      pi.registerMcpServer("loops", {
-        command: "loops",
+      pi.registerMcpServer("dogear", {
+        command: "dogear",
         args: ["mcp"],
         exposure: "direct",
         env: {
@@ -24,7 +24,7 @@ export default function (pi) {
         },
       });
     } catch {
-      // A Pi without MCP support works on without loops.
+      // A Pi without MCP support works on without Dogear.
     }
   });
 }

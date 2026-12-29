@@ -92,7 +92,7 @@ export function partitionLoops(terminalsList, agentsList, panesList, currentTerm
 
   for (const t of terminalsList ?? []) {
     if (t.state !== "live") continue;
-    const raw = t.labels?.["herdr.loops"] ?? "";
+    const raw = t.labels?.["herdr.dogear"] ?? "";
     let entries;
     const opt = optimisticMap?.get(t.address);
     if (opt && opt.raw === raw && now < opt.until) {
@@ -138,7 +138,7 @@ export function partitionLoops(terminalsList, agentsList, panesList, currentTerm
 }
 
 // Herdr's main layout draws its tab strip with the sheet-tabs mod. What
-// follows is that mod's own reckoning, as Herdr 0.1.20 ships it, for the loops
+// follows is that mod's own reckoning, as Herdr 0.1.20 ships it, for the Dogear
 // button to sit just left of the strip's Files and Changes without reaching
 // its tabs.
 
@@ -165,16 +165,16 @@ export function tabLabel(tab, lead) {
 // A panel button's width besides its words: 9px in at each side, and a 14px
 // icon 6px from the words. Without words, it is 32px wide.
 export const BUTTON_ROOM = 9 + 14 + 6 + 9;
-// The least room left between the strip's + button and the loops button.
+// The least room left between the strip's + button and the Dogear button.
 const CLEAR = 8;
 
-// Where the loops button goes in a sheet-tabs strip `width` wide: its right
+// Where the Dogear button goes in a sheet-tabs strip `width` wide: its right
 // edge `right` px in from the strip's, `width` wide, `compact` (the count
 // alone) where Files and Changes show only their icons or the words don't
 // fit; null where the strip shows no panel buttons or the button would reach
 // its tabs. `tabs` are the shown space's, each with `text`, its name's width
 // as drawn; `files`, `changes`, `full` and `short` are the widths of "Files",
-// "Changes", "<n> loops" and "<n>" as drawn. `window` is herdr's window(),
+// "Changes", "<n> dogears" and "<n>" as drawn. `window` is herdr's window(),
 // `sidebar` the layout's sidebar node, `panels` shared("workspace.panels").
 export function buttonInStrip(s) {
   const zoom = s.zoom || 1;

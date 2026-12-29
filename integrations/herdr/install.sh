@@ -1,6 +1,6 @@
 #!/bin/sh
-# Install the Loops mod into Herdr from this checkout: the mod's runtime
-# files to $HERDR_APP_HOME/mods/loops, then check the mod with herdr-app.
+# Install the Dogear mod into Herdr from this checkout: the mod's runtime
+# files to $HERDR_APP_HOME/mods/dogear, then check the mod with herdr-app.
 # It needs no layout of its own: it shows on whichever layout it is opened
 # on, stock main included.
 #
@@ -11,7 +11,7 @@ set -eu
 
 src=$(cd "$(dirname "$0")" && pwd)
 home=${HERDR_APP_HOME:-$HOME/.config/herdr-app}
-mod=$home/mods/loops
+mod=$home/mods/dogear
 
 # A symlink here is most likely a checkout linked in for development:
 # copying through it would write over the checkout's own files.
@@ -21,8 +21,8 @@ if [ -L "$mod" ]; then
 fi
 
 mkdir -p "$mod"
-cp "$src/mods/loops/main.js" "$src/mods/loops/logic.js" "$src/mods/loops/mod.json" \
-  "$src"/mods/loops/*.svg "$mod/"
+cp "$src/mods/dogear/main.js" "$src/mods/dogear/logic.js" "$src/mods/dogear/mod.json" \
+  "$src"/mods/dogear/*.svg "$mod/"
 
 bin=${HERDR_APP_BIN:-$(command -v herdr-app || true)}
 if [ -n "$bin" ]; then
@@ -31,6 +31,6 @@ else
   echo "herdr-app not found, so the mod was not checked."
 fi
 
-echo "Installed the Loops mod to $home."
-echo "Open it once on each layout you use: herdr-app do mod.open '{\"name\":\"loops\"}'"
-echo "(or Loops in the command palette, Cmd+Shift+P on macOS, Ctrl+Shift+P on Linux). It comes back with that layout from then on."
+echo "Installed the Dogear mod to $home."
+echo "Open it once on each layout you use: herdr-app do mod.open '{\"name\":\"dogear\"}'"
+echo "(or Dogear in the command palette, Cmd+Shift+P on macOS, Ctrl+Shift+P on Linux). It comes back with that layout from then on."

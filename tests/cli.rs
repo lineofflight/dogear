@@ -1,5 +1,5 @@
-//! The prototype's `test_loops.sh`, case by case, then what the prototype
-//! never had: a bare `loops`, and the workspace's own ledger outside
+//! The prototype's `test_dogear.sh`, case by case, then what the prototype
+//! never had: a bare `dogear`, and the workspace's own ledger outside
 //! Herdr. No run here is an agent session's; `session.rs` has those.
 
 mod common;
@@ -100,7 +100,7 @@ fn done_names_what_matched_nothing_and_still_prints_the_ledger() {
     assert_eq!(String::from_utf8_lossy(&out.stdout), "1. Pick a name\n");
     assert_eq!(
         String::from_utf8_lossy(&out.stderr),
-        "loops: no open loop matches \"Call Hans\"\nloops: no open loop matches \"7\"\n"
+        "dogear: no open loop matches \"Call Hans\"\ndogear: no open loop matches \"7\"\n"
     );
     assert_eq!(env.label_texts("t8k"), ["Pick a name"]);
 
@@ -172,7 +172,7 @@ fn usage_errors_exit_2() {
     ] {
         let out = env.run(T, args);
         assert_eq!(out.status.code(), Some(2), "{args:?}");
-        assert!(String::from_utf8_lossy(&out.stderr).starts_with("Usage: loops"));
+        assert!(String::from_utf8_lossy(&out.stderr).starts_with("Usage: dogear"));
     }
 }
 
@@ -184,7 +184,7 @@ fn help_describes_each_command() {
         assert_eq!(out.status.code(), Some(0), "{flag}");
         assert!(out.stderr.is_empty(), "{flag}");
         let help = String::from_utf8_lossy(&out.stdout);
-        assert!(help.starts_with("Usage: loops"), "{help}");
+        assert!(help.starts_with("Usage: dogear"), "{help}");
         for command in [
             "list [--json]",
             "add <text>...",
@@ -208,7 +208,7 @@ fn help_describes_each_command() {
 }
 
 #[test]
-fn a_bare_loops_lists() {
+fn a_bare_dogear_lists() {
     let env = Env::new();
     env.ok(T, &["add", "One"]);
     assert_eq!(env.ok(T, &[]), "1. One\n");

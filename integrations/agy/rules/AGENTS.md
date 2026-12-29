@@ -1,3 +1,3 @@
-# loops
+# Dogear
 
-Before your first reply, and again after any compaction, read the loops MCP server's instructions and follow them.
+Before your first reply, and again after any compaction, read the dogear MCP server's instructions and follow them.

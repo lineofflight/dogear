@@ -1,16 +1,16 @@
-//! The `loops` command line, as the Python prototype had it, plus an
-//! agent session's own ledger, a workspace's outside Herdr, `loops adopt`,
-//! `loops mcp`, `loops setup`, `loops upgrade` and `loops herdr`.
+//! The `dogear` command line, as the Python prototype had it, plus an
+//! agent session's own ledger, a workspace's outside Herdr, `dogear adopt`,
+//! `dogear mcp`, `dogear setup`, `dogear upgrade` and `dogear herdr`.
 
-use loops::adopt::{self, Orphan};
-use loops::job;
-use loops::ledger;
-use loops::store::{self, Error, Store};
+use dogear::adopt::{self, Orphan};
+use dogear::job;
+use dogear::ledger;
+use dogear::store::{self, Error, Store};
 use std::io::Write;
 use std::process::ExitCode;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-const USAGE: &str = "Usage: loops [--terminal <id>] [list [--json] | add <text>... | done <idx-or-match>... | clear | adopt [--list | --all | <id-prefix>] | adopt --drop [--all | <id-prefix>] | mcp | setup | upgrade | herdr install | herdr uninstall]";
+const USAGE: &str = "Usage: dogear [--terminal <id>] [list [--json] | add <text>... | done <idx-or-match>... | clear | adopt [--list | --all | <id-prefix>] | adopt --drop [--all | <id-prefix>] | mcp | setup | upgrade | herdr install | herdr uninstall]";
 
 const HELP: &str = "
 Commands:
@@ -24,7 +24,7 @@ Commands:
   adopt --list            Print them, changing nothing
   adopt --drop [...]      Delete them instead: the last one's, <id-prefix> or --all
   mcp                     Serve these as MCP tools over stdio
-  setup                   Add loops to the agents found here, and the Herdr mod
+  setup                   Add Dogear to the agents found here, and the Herdr mod
   upgrade                 Install the latest release, as mcp does daily
   herdr install           Install or update the Herdr mod
   herdr uninstall         Remove the Herdr mod
@@ -88,7 +88,7 @@ fn describe(orphan: &Orphan) -> String {
     text
 }
 
-/// `loops adopt`, into `store`. None when `args` make no sense.
+/// `dogear adopt`, into `store`. None when `args` make no sense.
 fn adopt(store: &Store, args: &[String]) -> Option<Result<(), Error>> {
     let (mut list, mut all, mut drop, mut prefix) = (false, false, false, None);
     for arg in args {
@@ -112,7 +112,7 @@ fn adopt(store: &Store, args: &[String]) -> Option<Result<(), Error>> {
             Err(e) => return Some(Err(e)),
         };
     } else if orphans.is_empty() {
-        eprintln!("loops: no orphaned loops");
+        eprintln!("dogear: no orphaned loops");
         return Some(Ok(()));
     } else if !list && !all {
         left = orphans.len() - 1;
@@ -138,7 +138,7 @@ fn adopt(store: &Store, args: &[String]) -> Option<Result<(), Error>> {
             } else {
                 "sessions remain"
             };
-            eprintln!("loops: {left} older orphaned {sessions} (run `loops adopt --list`)");
+            eprintln!("dogear: {left} older orphaned {sessions} (run `dogear adopt --list`)");
         }
     }))
 }
@@ -172,9 +172,9 @@ fn run(argv: &[String]) -> u8 {
     // ledger has a part in. `setup --refresh` is for `upgrade` to run with
     // the new binary, so it stays out of the help.
     let ok = match (cmd, args) {
-        ("setup", []) => Some(loops::setup::run()),
-        ("setup", [flag]) if flag == "--refresh" => Some(loops::setup::refresh()),
-        ("upgrade", []) => Some(loops::upgrade::run()),
+        ("setup", []) => Some(dogear::setup::run()),
+        ("setup", [flag]) if flag == "--refresh" => Some(dogear::setup::refresh()),
+        ("upgrade", []) => Some(dogear::upgrade::run()),
         ("setup" | "upgrade", _) => return usage(),
         _ => None,
     };
@@ -183,14 +183,14 @@ fn run(argv: &[String]) -> u8 {
     }
     if cmd == "herdr" {
         let result = match args {
-            [sub] if sub == "install" => loops::herdr::install(),
-            [sub] if sub == "uninstall" => loops::herdr::uninstall(),
+            [sub] if sub == "install" => dogear::herdr::install(),
+            [sub] if sub == "uninstall" => dogear::herdr::uninstall(),
             _ => return usage(),
         };
         return match result {
             Ok(()) => 0,
             Err(message) => {
-                eprintln!("loops: {message}");
+                eprintln!("dogear: {message}");
                 1
             }
         };
@@ -215,11 +215,11 @@ fn run(argv: &[String]) -> u8 {
         }
     };
     if cmd == "mcp" {
-        loops::upgrade::check_daily();
-        return match loops::mcp::serve(open) {
+        dogear::upgrade::check_daily();
+        return match dogear::mcp::serve(open) {
             Ok(()) => 0,
             Err(e) => failed(Error {
-                message: format!("loops: {e}"),
+                message: format!("dogear: {e}"),
                 code: 1,
             }),
         };
@@ -250,7 +250,7 @@ fn run(argv: &[String]) -> u8 {
                 store.save(&left)?;
             }
             for token in &missed {
-                eprintln!("loops: no open loop matches {token:?}");
+                eprintln!("dogear: no open loop matches {token:?}");
             }
             print(&ledger::numbered(&left));
             Ok(())

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { parseLoops, parseLoopEntries, formatAge, ageStage, resolveCurrentTerminal, partitionLoops, tabLead, tabLabel, buttonInStrip } from "../integrations/herdr/mods/loops/logic.js";
+import { parseLoops, parseLoopEntries, formatAge, ageStage, resolveCurrentTerminal, partitionLoops, tabLead, tabLabel, buttonInStrip } from "../integrations/herdr/mods/dogear/logic.js";
 
 test("parseLoops and parseLoopEntries handle strings and {t, at} objects", () => {
   assert.deepEqual(parseLoops('[" First ", "", {"t":"Second","at":1700}, 42, null]'), ["First", "Second"]);
@@ -46,10 +46,10 @@ test("resolveCurrentTerminal falls back to active tab lead terminal when focused
 test("partitionLoops separates current vs live others, ignores finished, and applies optimistic overrides", () => {
   const now = 1000;
   const terminals = [
-    { address: "t8k", state: "live", labels: { "herdr.loops": '["Hans homework?"]' } },
-    { address: "rig/t3", state: "live", labels: { "herdr.loops": '[{"t":"What you want & hours","at":500},"12-31 rule"]' } },
-    { address: "t99", state: "finished", labels: { "herdr.loops": '["Should not appear"]' } },
-    { address: "t50", state: "live", name: "shell-helper", labels: { where: "canape / 1", "herdr.loops": '["Check port"]' } },
+    { address: "t8k", state: "live", labels: { "herdr.dogear": '["Hans homework?"]' } },
+    { address: "rig/t3", state: "live", labels: { "herdr.dogear": '[{"t":"What you want & hours","at":500},"12-31 rule"]' } },
+    { address: "t99", state: "finished", labels: { "herdr.dogear": '["Should not appear"]' } },
+    { address: "t50", state: "live", name: "shell-helper", labels: { where: "canape / 1", "herdr.dogear": '["Check port"]' } },
   ];
   const agents = [
     { address: "t8k", pane: "p8", space_name: "personal-agent", tab_name: "2", program: { name: "Antigravity" } },
@@ -84,7 +84,7 @@ test("tabLead and tabLabel name a tab as sheet-tabs does", () => {
   const panes = [
     { pane: "p1", tab: "tb1", terminal: "t1", title: "~/code", program: zsh },
     { pane: "p2", tab: "tb1", terminal: "t2", title: "✳ Fix the login bug", program: claude },
-    { pane: "p3", tab: "tb2", terminal: "t3", title: "~/code/loops", program: zsh },
+    { pane: "p3", tab: "tb2", terminal: "t3", title: "~/code/dogear", program: zsh },
   ];
   assert.equal(tabLead("tb1", panes).pane, "p2");
   assert.equal(tabLead("tb2", panes).pane, "p3");
@@ -95,7 +95,7 @@ test("tabLead and tabLabel name a tab as sheet-tabs does", () => {
   // A name the person gave stays.
   assert.equal(tabLabel({ name: "login", named: true }, panes[1]), "login");
   // A title that's a path or the terminal's address tells nothing.
-  assert.equal(tabLabel({ name: "1", named: false }, { ...panes[1], title: "~/code/loops" }), "Claude Code");
+  assert.equal(tabLabel({ name: "1", named: false }, { ...panes[1], title: "~/code/dogear" }), "Claude Code");
   assert.equal(tabLabel({ name: "1", named: false }, { ...panes[1], title: "t2" }), "Claude Code");
   // A shell's tab takes its program's name, or "Terminal" with none.
   assert.equal(tabLabel({ name: "2", named: false }, panes[2]), "zsh");

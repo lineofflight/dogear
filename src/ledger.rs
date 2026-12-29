@@ -1,4 +1,4 @@
-//! The ledger: its entries, as Herdr's `herdr.loops` label holds them, and
+//! The ledger: its entries, as Herdr's `herdr.dogear` label holds them, and
 //! what adding and closing do to them.
 
 use serde::Serialize;

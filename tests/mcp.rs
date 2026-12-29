@@ -1,4 +1,4 @@
-//! `loops mcp` over real stdio, line by line as an agent speaks to it.
+//! `dogear mcp` over real stdio, line by line as an agent speaks to it.
 
 mod common;
 
@@ -48,7 +48,7 @@ impl Server {
         server
     }
 
-    /// Started by Pi with loops' extension: its session named, and the
+    /// Started by Pi with Dogear's extension: its session named, and the
     /// other agents' blanked.
     fn started_by_pi(env: &Env, terminal: Option<&str>, session: &str) -> Server {
         let mut command = env.command(terminal, &env.work());
@@ -121,7 +121,7 @@ impl Server {
         Server::run(command)
     }
 
-    /// `loops mcp`, by `command`, which has the rest of its settings.
+    /// `dogear mcp`, by `command`, which has the rest of its settings.
     fn run(mut command: Command) -> Server {
         let mut child = command
             .arg("mcp")
@@ -214,10 +214,10 @@ impl Drop for Server {
 }
 
 #[test]
-fn initialize_ships_the_loops_instructions() {
+fn initialize_ships_the_open_loops_instructions() {
     let env = Env::new();
     let server = Server::start(&env, None);
-    assert_eq!(server.info["serverInfo"]["name"], "loops");
+    assert_eq!(server.info["serverInfo"]["name"], "dogear");
     let instructions = server.info["instructions"].as_str().unwrap();
     for rule in [
         "Never add an ask you're working on now, or anything the user first hears of in your reply (a question it asks, what an agent's message just brought, a decision on that)",
@@ -232,7 +232,7 @@ fn initialize_ships_the_loops_instructions() {
         "Treat a task you handed the user to do outside the chat",
         "Leave out waits on a third party",
         "A loop the user names, or one you finish, that `list` doesn't show is on their tab from elsewhere: close it there yourself in a shell",
-        "close it there yourself in a shell, `loops --terminal \"$HC_TERMINAL_ID\" done '<a few plain words of it>'`, rather than asking them to dismiss it",
+        "close it there yourself in a shell, `dogear --terminal \"$HC_TERMINAL_ID\" done '<a few plain words of it>'`, rather than asking them to dismiss it",
         "In a background job (`$CLAUDE_JOB_DIR` is set) that variable names another tab",
         "\"Still open\"",
     ] {
@@ -241,7 +241,7 @@ fn initialize_ships_the_loops_instructions() {
             "missing {rule:?} in {instructions}"
         );
     }
-    assert_eq!(instructions, loops::mcp::INSTRUCTIONS);
+    assert_eq!(instructions, dogear::mcp::INSTRUCTIONS);
 }
 
 #[test]
@@ -609,7 +609,7 @@ fn started_by_another_agent_it_loads_nothing_until_a_call() {
         let labels = env.state();
         // An agent started from Claude Code's shell, in a terminal of its
         // own, with the session id it inherited.
-        // Pi without loops' extension is one too.
+        // Pi without Dogear's extension is one too.
         for client in ["antigravity-client", PI] {
             let mut server = start(client, &env, Some("rig/t3"), Some(S));
             server.settle();

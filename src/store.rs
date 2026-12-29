@@ -1,19 +1,19 @@
 //! Where a ledger lives. An agent session's is a small file of its own,
-//! under `$XDG_STATE_HOME/loops/sessions`, else
-//! `~/.local/state/loops/sessions`, found by the session id the agent
+//! under `$XDG_STATE_HOME/dogear/sessions`, else
+//! `~/.local/state/dogear/sessions`, found by the session id the agent
 //! gives its commands, so it follows the session wherever it is resumed.
-//! Inside Herdr the file is mirrored to the terminal's `herdr.loops`
-//! label, through `hc`: Herdr's Loops drawer shows the label and
+//! Inside Herdr the file is mirrored to the terminal's `herdr.dogear`
+//! label, through `hc`: Herdr's Dogear list shows the label and
 //! dismisses loops from it, and another session hands a loop over by
 //! adding to it, so every read applies what changed on the label since
-//! the session last mirrored to it. A second label, `herdr.loops.mirror`,
+//! the session last mirrored to it. A second label, `herdr.dogear.mirror`,
 //! says which session that was and what it left, so the next session in
 //! the terminal takes what was handed over and none of the last one's.
-//! When the session's agent goes, `loops mcp` takes its loops off the
+//! When the session's agent goes, `dogear mcp` takes its loops off the
 //! label, and the file keeps them.
 //!
 //! The file also names the workspace the session last ran in, so that
-//! `loops adopt` (`adopt.rs`) finds what an ended session left there.
+//! `dogear adopt` (`adopt.rs`) finds what an ended session left there.
 //!
 //! With no session id, a person in a shell or an agent that gives none,
 //! the ledger is the terminal's label itself inside Herdr, and a local
@@ -29,13 +29,13 @@ use std::process::{Command, Output};
 use std::time::{Duration, SystemTime};
 
 /// The label a Herdr terminal keeps its ledger on.
-pub const LABEL: &str = "herdr.loops";
+pub const LABEL: &str = "herdr.dogear";
 
 /// The label beside it that says whose ledger that is: the session that
 /// last mirrored its own there, and the loops as it left them, as
 /// `{"session":"<id>","loops":[...]}`. Only a session writes it, so
 /// where the label differs from it, someone else added or dismissed.
-pub const MIRROR: &str = "herdr.loops.mirror";
+pub const MIRROR: &str = "herdr.dogear.mirror";
 
 /// The variables agents give their commands a session id in: Claude
 /// Code's, Antigravity's, Codex's and Pi's.
@@ -81,7 +81,7 @@ pub enum Store {
     /// terminal the session runs in, when it runs in one. `origin` is the
     /// session it was moved from, for a Claude Code background job,
     /// whose open loops it takes on. `workspace` is the one it runs in,
-    /// kept in the file for `loops adopt` to find it by.
+    /// kept in the file for `dogear adopt` to find it by.
     Session {
         id: String,
         file: PathBuf,
@@ -89,7 +89,7 @@ pub enum Store {
         workspace: Option<String>,
         origin: Option<String>,
     },
-    /// A Herdr terminal's `herdr.loops` label, by the terminal's address.
+    /// A Herdr terminal's `herdr.dogear` label, by the terminal's address.
     Herdr { terminal: String },
     /// A workspace's file: `root` is the workspace, `file` its ledger.
     Workspace { root: PathBuf, file: PathBuf },
@@ -130,8 +130,8 @@ pub(crate) fn current_workspace() -> Option<String> {
     Some(workspace_root(&dir).to_string_lossy().into_owned())
 }
 
-/// Where local ledgers are kept: `$XDG_STATE_HOME/loops`, else
-/// `~/.local/state/loops`. A relative `XDG_STATE_HOME` is ignored, as the
+/// Where local ledgers are kept: `$XDG_STATE_HOME/dogear`, else
+/// `~/.local/state/dogear`. A relative `XDG_STATE_HOME` is ignored, as the
 /// XDG specification says.
 pub fn state_dir() -> Option<PathBuf> {
     let xdg = std::env::var_os("XDG_STATE_HOME")
@@ -139,7 +139,7 @@ pub fn state_dir() -> Option<PathBuf> {
         .filter(|dir| dir.is_absolute());
     let base =
         xdg.or_else(|| std::env::home_dir().map(|home| home.join(".local").join("state")))?;
-    Some(base.join("loops"))
+    Some(base.join("dogear"))
 }
 
 /// FNV-1a, a hash that stays the same from one build to the next.
@@ -186,7 +186,7 @@ pub(crate) fn hc(args: &[&str]) -> Result<Output, Error> {
     Command::new(&bin)
         .args(args)
         .output()
-        .map_err(|e| Error::new(format!("loops: failed to run {bin}: {e}")))
+        .map_err(|e| Error::new(format!("dogear: failed to run {bin}: {e}")))
 }
 
 /// `hc`'s own error where it gave one, else `fallback`, with its exit
@@ -216,11 +216,11 @@ pub(crate) fn read_label(terminal: &str) -> Result<Label, Error> {
     if !out.status.success() {
         return Err(hc_failed(
             &out,
-            format!("loops: failed to read terminal {terminal}"),
+            format!("dogear: failed to read terminal {terminal}"),
         ));
     }
     let data: Value = serde_json::from_slice(&out.stdout)
-        .map_err(|e| Error::new(format!("loops: invalid JSON from hc get: {e}")))?;
+        .map_err(|e| Error::new(format!("dogear: invalid JSON from hc get: {e}")))?;
     let label = |name| data["labels"][name].as_str().unwrap_or_default();
     let mirror: Value = serde_json::from_str(label(MIRROR)).unwrap_or_default();
     Ok(Label {
@@ -260,7 +260,7 @@ pub(crate) fn set_label(
     if !out.status.success() {
         return Err(hc_failed(
             &out,
-            format!("loops: failed to update terminal {terminal}"),
+            format!("dogear: failed to update terminal {terminal}"),
         ));
     }
     Ok(())
@@ -273,14 +273,14 @@ fn read_json(file: &Path) -> Result<Value, Error> {
         Ok(text) => Ok(serde_json::from_str(&text).unwrap_or_default()),
         Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(Value::Null),
         Err(e) => Err(Error::new(format!(
-            "loops: failed to read {}: {e}",
+            "dogear: failed to read {}: {e}",
             file.display()
         ))),
     }
 }
 
 fn write_failed(file: &Path, e: io::Error) -> Error {
-    Error::new(format!("loops: failed to write {}: {e}", file.display()))
+    Error::new(format!("dogear: failed to write {}: {e}", file.display()))
 }
 
 /// Writes `data` to `file`: beside it, then moved over it, so a reader
@@ -305,7 +305,7 @@ pub(crate) fn remove(file: &Path) -> Result<(), Error> {
 
 /// What a session's file holds: the session's id, its loops, the terminal
 /// they were last mirrored to, the workspace the session last ran in,
-/// which files from before `loops adopt` lack, and the session whose
+/// which files from before `dogear adopt` lack, and the session whose
 /// loops it took on as a background job, if it did.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub(crate) struct Saved {
@@ -410,7 +410,7 @@ impl Store {
         match (session.and_then(stated), terminal.and_then(stated)) {
             (Some(id), terminal) => {
                 let state = state_dir().ok_or_else(|| {
-                    Error::new("loops: no home directory to keep this session's open loops in")
+                    Error::new("dogear: no home directory to keep this session's open loops in")
                 })?;
                 let file = state.join("sessions").join(format!("{}.json", safe(&id)));
                 Ok(Store::Session {
@@ -424,7 +424,7 @@ impl Store {
             (None, Some(terminal)) => Ok(Store::Herdr { terminal }),
             (None, None) => {
                 let dir = std::env::current_dir()
-                    .map_err(|e| Error::new(format!("loops: no working directory: {e}")))?;
+                    .map_err(|e| Error::new(format!("dogear: no working directory: {e}")))?;
                 Store::workspace(&dir)
             }
         }
@@ -433,7 +433,7 @@ impl Store {
     /// The ledger of the workspace `dir` is in.
     pub fn workspace(dir: &Path) -> Result<Store, Error> {
         let state = state_dir().ok_or_else(|| {
-            Error::new("loops: no home directory to keep this workspace's open loops in")
+            Error::new("dogear: no home directory to keep this workspace's open loops in")
         })?;
         let root = workspace_root(dir);
         let file = workspace_file(&state, &root);

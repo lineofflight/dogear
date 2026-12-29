@@ -1,4 +1,4 @@
-//! `loops upgrade`, and the one `loops mcp` starts each day, run from a
+//! `dogear upgrade`, and the one `dogear mcp` starts each day, run from a
 //! copy of the binary in a temporary folder, with its own home, no `XDG_*`
 //! variables, and a mock `curl` that answers the latest-release lookup
 //! from a file and fetches nothing but `file://` URLs: the releases made
@@ -17,10 +17,13 @@ use tempfile::TempDir;
 const VERSION: &str = env!("CARGO_PKG_VERSION");
 
 /// The binary under test, which is copied, never run to upgrade itself.
-const BUILT: &str = env!("CARGO_BIN_EXE_loops");
+const BUILT: &str = env!("CARGO_BIN_EXE_dogear");
 
 /// The Herdr mod in this checkout.
-const MOD_SOURCE: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/integrations/herdr/mods/loops");
+const MOD_SOURCE: &str = concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/integrations/herdr/mods/dogear"
+);
 
 const TARGETS: [&str; 4] = [
     "aarch64-apple-darwin",
@@ -44,9 +47,9 @@ const CLEARED: [&str; 15] = [
     "HERDR_APP_HOME",
     "HERDR_APP_BIN",
     "HC_TERMINAL_ID",
-    "LOOPS_NO_UPDATE",
-    "LOOPS_VERSION",
-    "LOOPS_INSTALL_DIR",
+    "DOGEAR_NO_UPDATE",
+    "DOGEAR_VERSION",
+    "DOGEAR_INSTALL_DIR",
 ];
 
 const DAY: u64 = 24 * 60 * 60;
@@ -71,7 +74,7 @@ struct Env {
 }
 
 impl Env {
-    /// `bin/loops`, a copy of the binary under test, and the mocks.
+    /// `bin/dogear`, a copy of the binary under test, and the mocks.
     fn new() -> Env {
         let env = Env {
             dir: tempfile::tempdir().unwrap(),
@@ -79,12 +82,12 @@ impl Env {
         for dir in ["home", "bin", "mocks", "release", "tmp"] {
             fs::create_dir_all(env.path(dir)).unwrap();
         }
-        fs::copy(BUILT, env.loops()).unwrap();
+        fs::copy(BUILT, env.dogear()).unwrap();
         env.mock(
             "curl",
             &format!(
                 r#"case "$*" in
-  *https://api.github.com/repos/lineofflight/loops/releases/latest*) exec cat '{}' ;;
+  *https://api.github.com/repos/lineofflight/dogear/releases/latest*) exec cat '{}' ;;
   *file://*) exec /usr/bin/curl "$@" ;;
 esac
 echo "curl: unexpected: $*" >&2
@@ -100,12 +103,12 @@ exit 2"#,
         self.dir.path().join(name)
     }
 
-    fn loops(&self) -> PathBuf {
-        self.path("bin/loops")
+    fn dogear(&self) -> PathBuf {
+        self.path("bin/dogear")
     }
 
     fn mod_dir(&self) -> PathBuf {
-        self.path("home/.config/herdr-app/mods/loops")
+        self.path("home/.config/herdr-app/mods/dogear")
     }
 
     /// A mock on PATH that logs its calls, then runs `body`.
@@ -149,27 +152,27 @@ exit 2"#,
         fs::write(self.path("latest.json"), release.to_string()).unwrap();
     }
 
-    /// The release `tag`, of every target: a `loops` that logs how it's
-    /// called, then runs the binary under test. Returns that `loops`.
+    /// The release `tag`, of every target: a `dogear` that logs how it's
+    /// called, then runs the binary under test. Returns that `dogear`.
     fn release(&self, tag: &str) -> String {
         let stage = self.path("stage");
         fs::create_dir_all(&stage).unwrap();
         let binary = format!(
             "#!/bin/sh\necho \"$*\" >>'{}'\nexec '{BUILT}' \"$@\"\n",
-            self.path("new-loops.log").display()
+            self.path("new-dogear.log").display()
         );
-        fs::write(stage.join("loops"), &binary).unwrap();
-        fs::set_permissions(stage.join("loops"), fs::Permissions::from_mode(0o755)).unwrap();
+        fs::write(stage.join("dogear"), &binary).unwrap();
+        fs::set_permissions(stage.join("dogear"), fs::Permissions::from_mode(0o755)).unwrap();
         let dir = self.path("release").join(tag);
         fs::create_dir_all(&dir).unwrap();
         for target in TARGETS {
-            let tarball = dir.join(format!("loops-{tag}-{target}.tar.gz"));
+            let tarball = dir.join(format!("dogear-{tag}-{target}.tar.gz"));
             let tar = Command::new("tar")
                 .arg("-czf")
                 .arg(&tarball)
                 .arg("-C")
                 .arg(&stage)
-                .arg("loops")
+                .arg("dogear")
                 .status()
                 .unwrap();
             assert!(tar.success());
@@ -177,7 +180,7 @@ exit 2"#,
         let sums = Command::new("sh")
             .arg("-c")
             .arg(
-                r#"cd "$1" && for f in loops-*.tar.gz; do
+                r#"cd "$1" && for f in dogear-*.tar.gz; do
   if command -v sha256sum >/dev/null 2>&1; then sha256sum "$f"; else shasum -a 256 "$f"; fi
 done >SHA256SUMS"#,
             )
@@ -202,23 +205,23 @@ done >SHA256SUMS"#,
             )
             .env("TMPDIR", self.path("tmp"))
             .env(
-                "LOOPS_RELEASE_BASE_URL",
+                "DOGEAR_RELEASE_BASE_URL",
                 format!("file://{}", self.path("release").display()),
             )
             .env("HC_BIN", self.path("mocks/hc"));
-        for var in CLEARED.iter().chain(&loops::store::SESSION_VARS) {
+        for var in CLEARED.iter().chain(&dogear::store::SESSION_VARS) {
             cmd.env_remove(var);
         }
         cmd
     }
 
     fn upgrade(&self) -> Output {
-        self.command(&self.loops(), &["upgrade"]).output().unwrap()
+        self.command(&self.dogear(), &["upgrade"]).output().unwrap()
     }
 
     /// The binary's inode, which a new install changes.
     fn inode(&self) -> u64 {
-        fs::metadata(self.loops()).unwrap().ino()
+        fs::metadata(self.dogear()).unwrap().ino()
     }
 
     /// The names in `dir`.
@@ -231,7 +234,7 @@ done >SHA256SUMS"#,
         names
     }
 
-    /// `loops mcp` from `exe`, with `vars` set, initialized and hung up
+    /// `dogear mcp` from `exe`, with `vars` set, initialized and hung up
     /// on: every message it printed.
     fn serve(&self, exe: &Path, vars: &[(&str, &str)]) -> Vec<Value> {
         let mut child = self
@@ -268,10 +271,10 @@ done >SHA256SUMS"#,
     }
 
     fn checked_file(&self) -> PathBuf {
-        self.path("home/.local/state/loops/upgrade-checked")
+        self.path("home/.local/state/dogear/upgrade-checked")
     }
 
-    /// When `loops mcp` last started an upgrade.
+    /// When `dogear mcp` last started an upgrade.
     fn checked(&self) -> Option<u64> {
         let text = fs::read_to_string(self.checked_file()).ok()?;
         Some(text.trim().parse().unwrap())
@@ -285,13 +288,13 @@ done >SHA256SUMS"#,
     /// A copy of the binary in a Cellar, as Homebrew installs it, and the
     /// link to it Homebrew puts on PATH.
     fn homebrew(&self) -> (PathBuf, PathBuf) {
-        let cellar = self.path("brew/Cellar/loops/0.1.0/bin");
+        let cellar = self.path("brew/Cellar/dogear/0.1.0/bin");
         fs::create_dir_all(&cellar).unwrap();
-        fs::copy(BUILT, cellar.join("loops")).unwrap();
+        fs::copy(BUILT, cellar.join("dogear")).unwrap();
         fs::create_dir_all(self.path("brew/bin")).unwrap();
-        let linked = self.path("brew/bin/loops");
-        std::os::unix::fs::symlink("../Cellar/loops/0.1.0/bin/loops", &linked).unwrap();
-        (cellar.join("loops"), linked)
+        let linked = self.path("brew/bin/dogear");
+        std::os::unix::fs::symlink("../Cellar/dogear/0.1.0/bin/dogear", &linked).unwrap();
+        (cellar.join("dogear"), linked)
     }
 }
 
@@ -304,11 +307,11 @@ fn up_to_date_or_ahead_it_changes_nothing() {
         let inode = env.inode();
         let out = env.upgrade();
         assert!(out.status.success(), "{latest}: {}", stderr(&out));
-        assert_eq!(stdout(&out), format!("loops v{VERSION} is up to date\n"));
+        assert_eq!(stdout(&out), format!("dogear v{VERSION} is up to date\n"));
         assert!(out.stderr.is_empty(), "{}", stderr(&out));
         assert_eq!(env.inode(), inode, "{latest} replaced the binary");
         assert_eq!(env.calls("curl").len(), 1, "{:?}", env.calls("curl"));
-        assert!(env.calls("new-loops").is_empty());
+        assert!(env.calls("new-dogear").is_empty());
     }
 }
 
@@ -324,15 +327,15 @@ fn a_newer_release_is_installed_and_refreshes_the_mod() {
     assert!(out.status.success(), "{}", stderr(&out));
     assert_eq!(
         stdout(&out),
-        format!("Upgraded loops v{VERSION} to v999.0.0\n")
+        format!("Upgraded dogear v{VERSION} to v999.0.0\n")
     );
     assert!(out.stderr.is_empty(), "{}", stderr(&out));
-    assert_eq!(fs::read_to_string(env.loops()).unwrap(), binary);
-    assert_eq!(env.names("bin"), ["loops"], "left a staged file");
+    assert_eq!(fs::read_to_string(env.dogear()).unwrap(), binary);
+    assert_eq!(env.names("bin"), ["dogear"], "left a staged file");
     assert!(env.names("tmp").is_empty(), "left the download");
     // The new binary updated the mod it has built in.
-    assert_eq!(env.calls("new-loops"), ["setup --refresh"]);
-    for (name, _) in loops::herdr::FILES {
+    assert_eq!(env.calls("new-dogear"), ["setup --refresh"]);
+    for (name, _) in dogear::herdr::FILES {
         assert_eq!(
             fs::read(env.mod_dir().join(name)).unwrap(),
             fs::read(Path::new(MOD_SOURCE).join(name)).unwrap(),
@@ -354,7 +357,7 @@ fn a_newer_release_adds_no_mod() {
     env.release("v999.0.0");
     let out = env.upgrade();
     assert!(out.status.success(), "{}", stderr(&out));
-    assert_eq!(env.calls("new-loops"), ["setup --refresh"]);
+    assert_eq!(env.calls("new-dogear"), ["setup --refresh"]);
     assert!(!env.mod_dir().exists());
     assert!(env.calls("herdr-app").is_empty());
 }
@@ -367,13 +370,13 @@ fn a_failed_install_leaves_the_binary() {
     let out = env.upgrade();
     assert_eq!(out.status.code(), Some(1));
     assert!(
-        stderr(&out).ends_with("loops: could not install v999.0.0\n"),
+        stderr(&out).ends_with("dogear: could not install v999.0.0\n"),
         "{}",
         stderr(&out)
     );
     assert!(stdout(&out).is_empty(), "{}", stdout(&out));
     assert_eq!(env.inode(), inode);
-    assert_eq!(env.names("bin"), ["loops"], "left a staged file");
+    assert_eq!(env.names("bin"), ["dogear"], "left a staged file");
 }
 
 #[test]
@@ -383,7 +386,7 @@ fn a_failed_lookup_says_so() {
     let out = env.upgrade();
     assert_eq!(out.status.code(), Some(1));
     assert!(
-        stderr(&out).starts_with("loops: could not find the latest release: "),
+        stderr(&out).starts_with("dogear: could not find the latest release: "),
         "{}",
         stderr(&out)
     );
@@ -401,22 +404,26 @@ fn homebrew_s_binary_is_left_to_homebrew() {
     assert!(out.status.success(), "{}", stderr(&out));
     assert_eq!(
         stdout(&out),
-        "Homebrew installed loops, so upgrade it with: brew upgrade loops\n"
+        "Homebrew installed Dogear, so upgrade it with: brew upgrade dogear\n"
     );
     assert!(env.calls("curl").is_empty());
     assert_eq!(fs::metadata(&cellar).unwrap().ino(), inode);
-    assert_eq!(env.names("brew/bin"), ["loops"]);
+    assert_eq!(env.names("brew/bin"), ["dogear"]);
 }
 
 #[test]
 fn upgrade_takes_no_arguments() {
     let env = Env::new();
     let out = env
-        .command(&env.loops(), &["upgrade", "now"])
+        .command(&env.dogear(), &["upgrade", "now"])
         .output()
         .unwrap();
     assert_eq!(out.status.code(), Some(2));
-    assert!(stderr(&out).starts_with("Usage: loops"), "{}", stderr(&out));
+    assert!(
+        stderr(&out).starts_with("Usage: dogear"),
+        "{}",
+        stderr(&out)
+    );
     assert!(env.calls("curl").is_empty());
 }
 
@@ -425,7 +432,7 @@ fn the_server_starts_an_upgrade_at_most_once_a_day() {
     let env = Env::new();
     env.latest(&format!("v{VERSION}"));
     let start = now();
-    let printed = env.serve(&env.loops(), &[]);
+    let printed = env.serve(&env.dogear(), &[]);
     // Nothing but the answer to initialize, where the agent reads.
     assert_eq!(printed.len(), 1, "{printed:?}");
     assert_eq!(printed[0]["id"], 1);
@@ -437,13 +444,13 @@ fn the_server_starts_an_upgrade_at_most_once_a_day() {
     // Later that day, none.
     let earlier = now() - DAY + 600;
     env.set_checked(earlier);
-    assert_eq!(env.serve(&env.loops(), &[]).len(), 1);
+    assert_eq!(env.serve(&env.dogear(), &[]).len(), 1);
     assert_eq!(env.checked(), Some(earlier));
 
     // A day on, another.
     env.set_checked(now() - DAY - 1);
     let start = now();
-    env.serve(&env.loops(), &[]);
+    env.serve(&env.dogear(), &[]);
     assert!(env.checked().unwrap() >= start);
     env.wait_for_calls("curl", 2);
 }
@@ -453,7 +460,7 @@ fn the_server_starts_no_upgrade_when_told_or_under_homebrew() {
     let env = Env::new();
     env.latest(&format!("v{VERSION}"));
     assert_eq!(
-        env.serve(&env.loops(), &[("LOOPS_NO_UPDATE", "1")]).len(),
+        env.serve(&env.dogear(), &[("DOGEAR_NO_UPDATE", "1")]).len(),
         1
     );
     assert_eq!(env.checked(), None);
@@ -464,7 +471,7 @@ fn the_server_starts_no_upgrade_when_told_or_under_homebrew() {
     assert!(env.calls("curl").is_empty());
 
     // Set but empty, it says nothing.
-    env.serve(&env.loops(), &[("LOOPS_NO_UPDATE", "")]);
+    env.serve(&env.dogear(), &[("DOGEAR_NO_UPDATE", "")]);
     assert!(env.checked().is_some());
     env.wait_for_calls("curl", 1);
 }

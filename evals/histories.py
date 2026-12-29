@@ -3,7 +3,7 @@
 as a Claude Code session transcript that `claude plugin eval` resumes
 (`context.history_file`), so the case's prompt is the next turn.
 
-The calls to the loops server in a history never reached a real one: the
+The calls to the dogear server in a history never reached a real one: the
 ledger a run starts with is the scaffold's, empty unless it seeds one.
 That is how `dismissed` has a loop the user dismissed in the UI, and
 `tab-loop` lacks one the user's tab shows.
@@ -17,7 +17,7 @@ import uuid
 
 CASES = pathlib.Path(__file__).resolve().parent / "cases"
 NS = uuid.UUID("8f9e2c1a-5b7d-4e3f-a1c2-d3e4f5a6b7c8")
-TOOL = "mcp__plugin_loops_loops__"
+TOOL = "mcp__plugin_dogear_dogear__"
 
 LINT_ASK = "I want to set up linting for this repo."
 LINT_QUESTION = (
@@ -40,7 +40,7 @@ HC_NOTE = (
 HC_ACK = "Thanks, noted: the new domain resolves and HTTPS is live."
 
 # Each case's turns before its prompt: ("user", text), ("assistant", text),
-# or ("call", tool, input, result) for a call to the loops server, or to a
+# or ("call", tool, input, result) for a call to the dogear server, or to a
 # built-in tool when its name is capitalized ("Bash").
 HISTORIES = {
     "question-pivot": [

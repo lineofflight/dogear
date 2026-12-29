@@ -1,6 +1,6 @@
-//! A `loops` binary run with its own home, no Herdr or agent session of
+//! A `dogear` binary run with its own home, no Herdr or agent session of
 //! the user's, a mock `hc` in place of Herdr's, the prototype's, which
-//! keeps every terminal's labels in a JSON file, and `loops mcp`'s daily
+//! keeps every terminal's labels in a JSON file, and `dogear mcp`'s daily
 //! upgrade turned off.
 
 #![allow(dead_code)]
@@ -81,7 +81,7 @@ sys.exit(1)
 
 /// Stands for a Claude Code background job's process: it writes the
 /// record Claude Code keeps of that process, then runs the command it is
-/// given, `loops`, as the job runs its MCP servers and shell commands.
+/// given, `dogear`, as the job runs its MCP servers and shell commands.
 /// The record stays behind, as one does when Claude Code is killed.
 const JOB_SH: &str = r#"#!/bin/sh
 if [ -r "/proc/$$/stat" ]; then
@@ -144,17 +144,17 @@ impl Env {
         fs::write(self.state_file(), state.to_string()).unwrap();
     }
 
-    /// The `herdr.loops` label of `terminal`, if set.
+    /// The `herdr.dogear` label of `terminal`, if set.
     pub fn label(&self, terminal: &str) -> Option<String> {
-        self.state()[terminal]["herdr.loops"]
+        self.state()[terminal]["herdr.dogear"]
             .as_str()
             .map(String::from)
     }
 
-    /// The `herdr.loops.mirror` label of `terminal`, if set: the session
+    /// The `herdr.dogear.mirror` label of `terminal`, if set: the session
     /// that last mirrored its ledger there, and the loops as it left them.
     pub fn mirror(&self, terminal: &str) -> Option<Value> {
-        let mirror = self.state()[terminal]["herdr.loops.mirror"]
+        let mirror = self.state()[terminal]["herdr.dogear.mirror"]
             .as_str()
             .map(String::from)?;
         Some(serde_json::from_str(&mirror).unwrap())
@@ -162,11 +162,11 @@ impl Env {
 
     pub fn set_label(&self, terminal: &str, value: &str) {
         let mut state = self.state();
-        state[terminal]["herdr.loops"] = Value::String(value.into());
+        state[terminal]["herdr.dogear"] = Value::String(value.into());
         self.set_state(&state);
     }
 
-    /// The texts on the `herdr.loops` label of `terminal`.
+    /// The texts on the `herdr.dogear` label of `terminal`.
     pub fn label_texts(&self, terminal: &str) -> Vec<String> {
         let label = self.label(terminal).unwrap_or_else(|| "[]".into());
         let entries: Vec<Value> = serde_json::from_str(&label).unwrap();
@@ -190,15 +190,15 @@ impl Env {
             state[terminal]
                 .as_object_mut()
                 .unwrap()
-                .remove("herdr.loops");
+                .remove("herdr.dogear");
         } else {
-            state[terminal]["herdr.loops"] = Value::String(Value::Array(left).to_string());
+            state[terminal]["herdr.dogear"] = Value::String(Value::Array(left).to_string());
         }
         self.set_state(&state);
     }
 
     pub fn state_dir(&self) -> PathBuf {
-        self.home().join(".local/state/loops")
+        self.home().join(".local/state/dogear")
     }
 
     /// The workspace ledgers on disk.
@@ -261,19 +261,19 @@ impl Env {
         fs::write(dir.join(format!("{pid}.json")), record.to_string()).unwrap();
     }
 
-    /// `loops`, in `cwd`, inside Herdr's `terminal` when given.
+    /// `dogear`, in `cwd`, inside Herdr's `terminal` when given.
     pub fn command(&self, terminal: Option<&str>, cwd: &Path) -> Command {
-        self.run_by(Command::new(env!("CARGO_BIN_EXE_loops")), terminal, cwd)
+        self.run_by(Command::new(env!("CARGO_BIN_EXE_dogear")), terminal, cwd)
     }
 
-    /// `loops`, in `cwd`, as the process of Claude Code's background job
+    /// `dogear`, in `cwd`, as the process of Claude Code's background job
     /// `job` runs it: started by that process, with the job's directory
     /// and the terminal its daemon was started in, `terminal`.
     pub fn job_command(&self, job: &str, terminal: Option<&str>, cwd: &Path) -> Command {
         let sessions = self.claude().join("sessions");
         fs::create_dir_all(&sessions).unwrap();
         let mut cmd = Command::new(self.job_sh());
-        cmd.arg(env!("CARGO_BIN_EXE_loops"))
+        cmd.arg(env!("CARGO_BIN_EXE_dogear"))
             .env("JOB", job)
             .env("SESSIONS", sessions);
         let mut cmd = self.run_by(cmd, terminal, cwd);
@@ -288,10 +288,10 @@ impl Env {
             .env("HOME", self.home())
             .env("HC_BIN", self.hc())
             .env("STATE_FILE", self.state_file())
-            .env("LOOPS_NO_UPDATE", "1")
+            .env("DOGEAR_NO_UPDATE", "1")
             .env_remove("HC_TERMINAL_ID")
             .env_remove("CLAUDE_JOB_DIR");
-        for var in XDG.iter().chain(&loops::store::SESSION_VARS) {
+        for var in XDG.iter().chain(&dogear::store::SESSION_VARS) {
             cmd.env_remove(var);
         }
         if let Some(terminal) = terminal {
@@ -318,7 +318,7 @@ impl Env {
             .unwrap();
         assert!(
             out.status.success(),
-            "loops {args:?} failed: {}",
+            "dogear {args:?} failed: {}",
             String::from_utf8_lossy(&out.stderr)
         );
         String::from_utf8(out.stdout).unwrap()
@@ -329,7 +329,7 @@ impl Env {
         let out = self.run(terminal, args);
         assert!(
             out.status.success(),
-            "loops {args:?} failed: {}",
+            "dogear {args:?} failed: {}",
             String::from_utf8_lossy(&out.stderr)
         );
         String::from_utf8(out.stdout).unwrap()

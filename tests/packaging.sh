@@ -7,7 +7,7 @@
 set -eu
 
 root=$(cd "$(dirname "$0")/.." && pwd)
-work=$(mktemp -d "${TMPDIR:-/tmp}/loops-packaging.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-/tmp}/dogear-packaging.XXXXXX")
 work=$(cd "$work" && pwd -P)
 trap 'rm -rf "$work"' EXIT
 trap 'exit 130' INT TERM
@@ -20,7 +20,7 @@ HOME=$work/home
 export HOME
 mkdir -p "$HOME"
 unset XDG_BIN_HOME XDG_CONFIG_HOME XDG_DATA_HOME XDG_STATE_HOME XDG_CACHE_HOME \
-  HERDR_APP_HOME HERDR_APP_BIN LOOPS_VERSION LOOPS_INSTALL_DIR LOOPS_RELEASE_BASE_URL
+  HERDR_APP_HOME HERDR_APP_BIN DOGEAR_VERSION DOGEAR_INSTALL_DIR DOGEAR_RELEASE_BASE_URL
 
 fail() {
   echo "FAIL: $*" >&2
@@ -41,7 +41,7 @@ for script in docs/install.sh integrations/herdr/install.sh scripts/render-formu
   sh -n "$root/$script" || fail "$script does not parse"
 done
 
-# A release, v0.1.0, of all four targets, each a script for loops that
+# A release, v0.1.0, of all four targets, each a script for dogear that
 # names its target, as the release workflow lays them out.
 release=$work/release
 targets="aarch64-apple-darwin x86_64-apple-darwin aarch64-unknown-linux-musl x86_64-unknown-linux-musl"
@@ -49,24 +49,24 @@ mkdir -p "$release/v0.1.0"
 for target in $targets; do
   stage=$work/stage/$target
   mkdir -p "$stage"
-  printf '#!/bin/sh\necho "loops %s"\n' "$target" >"$stage/loops"
+  printf '#!/bin/sh\necho "dogear %s"\n' "$target" >"$stage/dogear"
   cp "$root/LICENSE" "$root/README.md" "$stage/"
-  tar -czf "$release/v0.1.0/loops-v0.1.0-$target.tar.gz" -C "$stage" loops LICENSE README.md
+  tar -czf "$release/v0.1.0/dogear-v0.1.0-$target.tar.gz" -C "$stage" dogear LICENSE README.md
 done
 (
   cd "$release/v0.1.0"
-  for f in loops-*.tar.gz; do
+  for f in dogear-*.tar.gz; do
     echo "$(sha256 "$f")  $f"
   done
 ) >"$release/v0.1.0/SHA256SUMS"
 
 # docs/install.sh installs the host's binary, runnable.
 bin=$work/bin
-out=$(LOOPS_RELEASE_BASE_URL=file://$release LOOPS_VERSION=v0.1.0 LOOPS_INSTALL_DIR=$bin \
+out=$(DOGEAR_RELEASE_BASE_URL=file://$release DOGEAR_VERSION=v0.1.0 DOGEAR_INSTALL_DIR=$bin \
   sh "$root/docs/install.sh") || fail "install.sh failed: $out"
-[ -x "$bin/loops" ] || fail "install.sh left no executable loops"
-case $("$bin/loops") in
-  "loops "*) ;;
+[ -x "$bin/dogear" ] || fail "install.sh left no executable dogear"
+case $("$bin/dogear") in
+  "dogear "*) ;;
   *) fail "install.sh installed the wrong file" ;;
 esac
 case $out in
@@ -74,44 +74,44 @@ case $out in
   *) fail "install.sh did not say $bin is not on PATH: $out" ;;
 esac
 case $out in
-  *"  loops setup"*) ;;
-  *) fail "install.sh did not say how to add loops to the agents: $out" ;;
+  *"  dogear setup"*) ;;
+  *) fail "install.sh did not say how to add Dogear to the agents: $out" ;;
 esac
-[ -z "$(find "$bin" -name '.loops.*')" ] || fail "install.sh left a staged file"
+[ -z "$(find "$bin" -name '.dogear.*')" ] || fail "install.sh left a staged file"
 
 # A version without its v is the same release.
-LOOPS_RELEASE_BASE_URL=file://$release LOOPS_VERSION=0.1.0 LOOPS_INSTALL_DIR=$work/bin2 \
+DOGEAR_RELEASE_BASE_URL=file://$release DOGEAR_VERSION=0.1.0 DOGEAR_INSTALL_DIR=$work/bin2 \
   sh "$root/docs/install.sh" >/dev/null || fail "install.sh did not take 0.1.0"
-[ -x "$work/bin2/loops" ] || fail "install.sh did not install 0.1.0"
+[ -x "$work/bin2/dogear" ] || fail "install.sh did not install 0.1.0"
 
 # A checksum mismatch fails and leaves the installed binary alone.
 mkdir -p "$release/v0.1.1"
 for target in $targets; do
-  cp "$release/v0.1.0/loops-v0.1.0-$target.tar.gz" "$release/v0.1.1/loops-v0.1.1-$target.tar.gz"
-  echo "0000000000000000000000000000000000000000000000000000000000000000  loops-v0.1.1-$target.tar.gz"
+  cp "$release/v0.1.0/dogear-v0.1.0-$target.tar.gz" "$release/v0.1.1/dogear-v0.1.1-$target.tar.gz"
+  echo "0000000000000000000000000000000000000000000000000000000000000000  dogear-v0.1.1-$target.tar.gz"
 done >"$release/v0.1.1/SHA256SUMS"
-printf 'old\n' >"$bin/loops"
-if LOOPS_RELEASE_BASE_URL=file://$release LOOPS_VERSION=v0.1.1 LOOPS_INSTALL_DIR=$bin \
+printf 'old\n' >"$bin/dogear"
+if DOGEAR_RELEASE_BASE_URL=file://$release DOGEAR_VERSION=v0.1.1 DOGEAR_INSTALL_DIR=$bin \
   sh "$root/docs/install.sh" >/dev/null 2>"$work/err"; then
   fail "install.sh accepted a checksum mismatch"
 fi
 grep -q "checksum mismatch" "$work/err" || fail "install.sh did not report the mismatch"
-[ "$(cat "$bin/loops")" = old ] || fail "install.sh replaced loops on a mismatch"
-[ -z "$(find "$bin" -name '.loops.*')" ] || fail "install.sh left a staged file"
+[ "$(cat "$bin/dogear")" = old ] || fail "install.sh replaced dogear on a mismatch"
+[ -z "$(find "$bin" -name '.dogear.*')" ] || fail "install.sh left a staged file"
 
 # Nor does a missing release leave anything behind.
-if LOOPS_RELEASE_BASE_URL=file://$release LOOPS_VERSION=v9.9.9 LOOPS_INSTALL_DIR=$work/bin3 \
+if DOGEAR_RELEASE_BASE_URL=file://$release DOGEAR_VERSION=v9.9.9 DOGEAR_INSTALL_DIR=$work/bin3 \
   sh "$root/docs/install.sh" >/dev/null 2>&1; then
   fail "install.sh installed a missing release"
 fi
-[ ! -e "$work/bin3/loops" ] || fail "install.sh installed a missing release"
+[ ! -e "$work/bin3/dogear" ] || fail "install.sh installed a missing release"
 
 # integrations/herdr/install.sh copies the mod's runtime files, and no
 # layout, and checks the mod. Its copy here has the files an editor setup
 # leaves beside the mod, which stay behind.
 herdr=$work/herdr
 cp -R "$root/integrations/herdr" "$herdr"
-touch "$herdr/mods/loops/gpui-kit.d.ts" "$herdr/mods/loops/jsconfig.json"
+touch "$herdr/mods/dogear/gpui-kit.d.ts" "$herdr/mods/dogear/jsconfig.json"
 mock=$work/herdr-app
 printf '#!/bin/sh\necho "$*" >>"%s"\n' "$work/herdr-app.log" >"$mock"
 chmod +x "$mock"
@@ -119,19 +119,19 @@ chmod +x "$mock"
 app=$work/app
 out=$(HERDR_APP_HOME=$app HERDR_APP_BIN=$mock sh "$herdr/install.sh") ||
   fail "herdr install.sh failed"
-expected=$(cd "$root/integrations/herdr/mods/loops" &&
+expected=$(cd "$root/integrations/herdr/mods/dogear" &&
   printf '%s\n' main.js logic.js mod.json *.svg | sort)
-copied=$(cd "$app/mods/loops" && printf '%s\n' * | sort)
+copied=$(cd "$app/mods/dogear" && printf '%s\n' * | sort)
 [ "$copied" = "$expected" ] || fail "herdr install.sh copied $(echo "$copied" | tr "\n" " ")"
 for f in $expected; do
-  cmp -s "$root/integrations/herdr/mods/loops/$f" "$app/mods/loops/$f" ||
+  cmp -s "$root/integrations/herdr/mods/dogear/$f" "$app/mods/dogear/$f" ||
     fail "herdr install.sh changed $f"
 done
 [ ! -e "$app/layouts" ] || fail "herdr install.sh wrote a layout"
-[ "$(cat "$work/herdr-app.log")" = "check $app/mods/loops" ] ||
+[ "$(cat "$work/herdr-app.log")" = "check $app/mods/dogear" ] ||
   fail "herdr install.sh did not check the mod: $(cat "$work/herdr-app.log")"
 case $out in
-  *"herdr-app do mod.open '{\"name\":\"loops\"}'"*) ;;
+  *"herdr-app do mod.open '{\"name\":\"dogear\"}'"*) ;;
   *) fail "herdr install.sh did not say how to open the mod: $out" ;;
 esac
 
@@ -150,7 +150,7 @@ esac
 # It never writes through a symlink, as a checkout linked in would be.
 linked=$work/linked
 mkdir -p "$linked/mods" "$work/checkout"
-ln -s "$work/checkout" "$linked/mods/loops"
+ln -s "$work/checkout" "$linked/mods/dogear"
 if HERDR_APP_HOME=$linked HERDR_APP_BIN=$mock sh "$herdr/install.sh" >/dev/null 2>"$work/err"; then
   fail "herdr install.sh wrote through a linked mod"
 fi
@@ -158,19 +158,19 @@ grep -q "symlink" "$work/err" || fail "herdr install.sh did not say why it stopp
 [ -z "$(ls "$work/checkout")" ] || fail "herdr install.sh wrote into the linked mod"
 
 # scripts/render-formula.sh fills in every target's URL and checksum.
-formula=$work/loops.rb
+formula=$work/dogear.rb
 sh "$root/scripts/render-formula.sh" v0.1.0 "$release/v0.1.0/SHA256SUMS" >"$formula" ||
   fail "render-formula.sh failed"
 for target in $targets; do
-  grep -qF "url \"https://github.com/lineofflight/loops/releases/download/v0.1.0/loops-v0.1.0-$target.tar.gz\"" "$formula" ||
+  grep -qF "url \"https://github.com/lineofflight/dogear/releases/download/v0.1.0/dogear-v0.1.0-$target.tar.gz\"" "$formula" ||
     fail "the formula has no URL for $target"
-  grep -qF "sha256 \"$(sha256 "$release/v0.1.0/loops-v0.1.0-$target.tar.gz")\"" "$formula" ||
+  grep -qF "sha256 \"$(sha256 "$release/v0.1.0/dogear-v0.1.0-$target.tar.gz")\"" "$formula" ||
     fail "the formula has no checksum for $target"
 done
 grep -qF 'version "0.1.0"' "$formula" || fail "the formula has no version"
 grep -qF 'def caveats' "$formula" || fail "the formula has no caveats"
-grep -qxF '        loops setup' "$formula" ||
-  fail "the formula does not say how to add loops to the agents"
+grep -qxF '        dogear setup' "$formula" ||
+  fail "the formula does not say how to add Dogear to the agents"
 ! grep -q '@[A-Z0-9_]*@' "$formula" || fail "the formula has a placeholder left"
 if [ -n "$ruby" ]; then
   "$ruby" -c "$formula" >/dev/null || fail "the formula is not valid Ruby"

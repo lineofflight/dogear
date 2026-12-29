@@ -13,7 +13,7 @@ fn the_packaging_scripts_pass() {
         .arg(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/packaging.sh"))
         .env("TMPDIR", tmp.path())
         .env_remove("HC_TERMINAL_ID");
-    for var in loops::store::SESSION_VARS {
+    for var in dogear::store::SESSION_VARS {
         command.env_remove(var);
     }
     let out = command.output().unwrap();

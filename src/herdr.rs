@@ -1,7 +1,7 @@
-//! The Herdr mod, built into the binary: `loops herdr install` writes its
+//! The Herdr mod, built into the binary: `dogear herdr install` writes its
 //! runtime files to Herdr's home and checks them with `herdr-app`, and
-//! `loops herdr uninstall` removes them. `loops setup` installs it the
-//! same way when Herdr is here, and `loops setup --refresh` updates it
+//! `dogear herdr uninstall` removes them. `dogear setup` installs it the
+//! same way when Herdr is here, and `dogear setup --refresh` updates it
 //! when installed. None reads a ledger or calls `hc`.
 
 use crate::setup::{Mode, Outcome, on_path, same_files, say};
@@ -14,17 +14,17 @@ macro_rules! mod_file {
     ($name:literal) => {
         (
             $name,
-            include_str!(concat!("../integrations/herdr/mods/loops/", $name)),
+            include_str!(concat!("../integrations/herdr/mods/dogear/", $name)),
         )
     };
 }
 
-/// The mod's runtime files, as `integrations/herdr/mods/loops/` has them.
+/// The mod's runtime files, as `integrations/herdr/mods/dogear/` has them.
 pub const FILES: [(&str, &str); 8] = [
     mod_file!("main.js"),
     mod_file!("logic.js"),
     mod_file!("mod.json"),
-    mod_file!("loops.svg"),
+    mod_file!("dogear.svg"),
     mod_file!("arc-1.svg"),
     mod_file!("arc-2.svg"),
     mod_file!("arc-3.svg"),
@@ -40,9 +40,9 @@ fn home() -> Result<PathBuf, String> {
         .ok_or_else(|| "no home directory to find Herdr's in".into())
 }
 
-/// Where the mod goes: `mods/loops` in Herdr's home.
+/// Where the mod goes: `mods/dogear` in Herdr's home.
 fn mod_dir() -> Result<PathBuf, String> {
-    Ok(home()?.join("mods").join("loops"))
+    Ok(home()?.join("mods").join("dogear"))
 }
 
 /// `$HERDR_APP_BIN`, else the `herdr-app` on PATH.
@@ -66,20 +66,20 @@ pub fn install() -> Result<(), String> {
     if !check(&dir)? {
         say("herdr-app not found, so the mod was not checked.");
     }
-    say(&format!("Installed the Loops mod to {}.", dir.display()));
-    say(r#"Open it once on each layout you use: herdr-app do mod.open '{"name":"loops"}'"#);
+    say(&format!("Installed the Dogear mod to {}.", dir.display()));
+    say(r#"Open it once on each layout you use: herdr-app do mod.open '{"name":"dogear"}'"#);
     say(
-        "(or Loops in the command palette, Cmd+Shift+P on macOS, Ctrl+Shift+P on Linux). It comes back with that layout from then on.",
+        "(or Dogear in the command palette, Cmd+Shift+P on macOS, Ctrl+Shift+P on Linux). It comes back with that layout from then on.",
     );
     Ok(())
 }
 
-/// For `loops setup`: the mod installed when `herdr-app` is on PATH or
+/// For `dogear setup`: the mod installed when `herdr-app` is on PATH or
 /// Herdr's home exists, or for a refresh, when it's there already, unless
 /// the mod there is already this one or a link, which is left alone.
 pub fn setup(mode: Mode) -> Result<Outcome, String> {
     let home = home()?;
-    let dir = home.join("mods").join("loops");
+    let dir = home.join("mods").join("dogear");
     let found = match mode {
         Mode::Setup => home.exists() || herdr_app().is_some(),
         Mode::Refresh => fs::symlink_metadata(&dir).is_ok(),
@@ -115,7 +115,7 @@ fn put(dir: &Path) -> Result<(), String> {
 /// so its reader never gets half of one, and a link there is replaced
 /// rather than written through.
 pub(crate) fn write(dir: &Path, name: &str, text: &str) -> std::io::Result<()> {
-    let staged = dir.join(format!(".{name}.loops"));
+    let staged = dir.join(format!(".{name}.dogear"));
     fs::write(&staged, text)
         .and_then(|()| fs::rename(&staged, dir.join(name)))
         .inspect_err(|_| {
@@ -154,7 +154,7 @@ pub fn uninstall() -> Result<(), String> {
         Ok(meta) => meta,
         Err(e) if e.kind() == ErrorKind::NotFound => {
             say(&format!(
-                "The Loops mod is not installed at {}.",
+                "The Dogear mod is not installed at {}.",
                 dir.display()
             ));
             return Ok(());
@@ -173,6 +173,6 @@ pub fn uninstall() -> Result<(), String> {
         fs::remove_file(&dir)
     };
     removed.map_err(|e| format!("can't remove {}: {e}", dir.display()))?;
-    say(&format!("Removed the Loops mod from {}.", dir.display()));
+    say(&format!("Removed the Dogear mod from {}.", dir.display()));
     Ok(())
 }
