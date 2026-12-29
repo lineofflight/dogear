@@ -38,11 +38,12 @@ pub const LABEL: &str = "herdr.loops";
 pub const MIRROR: &str = "herdr.loops.mirror";
 
 /// The variables agents give their commands a session id in: Claude
-/// Code's, Antigravity's and Codex's.
-pub const SESSION_VARS: [&str; 3] = [
+/// Code's, Antigravity's, Codex's and Pi's.
+pub const SESSION_VARS: [&str; 4] = [
     "CLAUDE_CODE_SESSION_ID",
     "ANTIGRAVITY_CONVERSATION_ID",
     "CODEX_THREAD_ID",
+    "PI_SESSION_ID",
 ];
 
 /// How long a session's file outlives the session's last use of it.

@@ -1,9 +1,9 @@
-//! `loops setup`: adds loops to each agent on PATH, Claude Code, Codex
-//! and Antigravity, and the Herdr mod when Herdr is here, one line each.
+//! `loops setup`: adds loops to each agent on PATH, Claude Code, Codex,
+//! Antigravity and Pi, and the Herdr mod when Herdr is here, one line each.
 //! Run again, it changes nothing. A target that fails says why, and the
 //! rest still run. `loops setup --refresh`, which `loops upgrade` runs
-//! with the new binary, updates only the mod and the Antigravity plugin,
-//! where they're installed.
+//! with the new binary, updates only the mod, the Antigravity plugin and
+//! the Pi extension, where they're installed.
 
 use crate::herdr;
 use serde_json::Value;
@@ -49,12 +49,17 @@ env_vars = ["HC_TERMINAL_ID"]
 default_tools_approval_mode = "approve"
 "#;
 
+/// The Pi extension, as `integrations/pi/loops.ts` has it, which
+/// registers the server with the session's id.
+pub const PI_EXTENSION: &str = include_str!("../integrations/pi/loops.ts");
+
 type Target = (&'static str, fn() -> Result<Outcome, String>, &'static str);
 
-const TARGETS: [Target; 4] = [
+const TARGETS: [Target; 5] = [
     ("Claude Code", claude, ""),
     ("Codex", codex, ""),
     ("Antigravity", || agy(Mode::Setup), ""),
+    ("Pi", || pi(Mode::Setup), ""),
     (
         "Herdr",
         || herdr::setup(Mode::Setup),
@@ -79,15 +84,16 @@ pub fn run() -> bool {
     ok
 }
 
-/// Updates the Antigravity plugin and the Herdr mod where they're
-/// installed, to this binary's, saying nothing but what failed; false if
-/// either did. Claude Code and Codex only point at `loops mcp`, so they
-/// need nothing. The live mod isn't reloaded: Herdr loads the new files
-/// the next time it opens it.
+/// Updates the Antigravity plugin, the Pi extension and the Herdr mod
+/// where they're installed, to this binary's, saying nothing but what
+/// failed; false if any did. Claude Code and Codex only point at
+/// `loops mcp`, so they need nothing. The live mod isn't reloaded: Herdr
+/// loads the new files the next time it opens it.
 pub fn refresh() -> bool {
     let agy = agy(Mode::Refresh).map_err(|e| eprintln!("Antigravity: failed: {e}"));
+    let pi = pi(Mode::Refresh).map_err(|e| eprintln!("Pi: failed: {e}"));
     let herdr = herdr::setup(Mode::Refresh).map_err(|e| eprintln!("Herdr: failed: {e}"));
-    agy.is_ok() && herdr.is_ok()
+    agy.is_ok() && pi.is_ok() && herdr.is_ok()
 }
 
 /// Prints a line to stdout, a reader that went away aside.
@@ -295,4 +301,57 @@ fn install_agy(bin: &Path) -> Result<(), String> {
     }
     let plugin = plugin.to_string_lossy();
     run_cli(bin, &["plugin", "install", &plugin]).map(drop)
+}
+
+/// Pi: the extension built in, in its `extensions` folder, unless the one
+/// there is the same or a link, most likely to a checkout, which is left
+/// alone. A refresh updates only a file already there. A `loops` server in
+/// Pi's `mcp.json` wins over the extension's but gets no session id, so
+/// setup points it out, leaving it as it is.
+fn pi(mode: Mode) -> Result<Outcome, String> {
+    if mode == Mode::Setup && on_path("pi").is_none() {
+        return Ok(Outcome::NotFound);
+    }
+    let home = pi_home().ok_or("no home directory to find Pi's in")?;
+    let (dir, name) = (home.join("extensions"), "loops.ts");
+    let file = dir.join(name);
+    if mode == Mode::Refresh && fs::symlink_metadata(&file).is_err() {
+        return Ok(Outcome::NotFound);
+    }
+    let config = home.join("mcp.json");
+    if mode == Mode::Setup && has_loops_server(&config) {
+        say(&format!(
+            "Pi: {} has a loops server, used in place of the extension's; remove it to keep a ledger per session",
+            config.display()
+        ));
+    }
+    if herdr::is_symlink(&file) || same_files(&dir, &[(name, PI_EXTENSION)]) {
+        return Ok(Outcome::AlreadySetUp);
+    }
+    fs::create_dir_all(&dir)
+        .and_then(|()| herdr::write(&dir, name, PI_EXTENSION))
+        .map_err(|e| format!("can't write {}: {e}", file.display()))?;
+    Ok(Outcome::SetUp)
+}
+
+/// Pi's home: `$PI_CODING_AGENT_DIR`, a leading `~` expanded as Pi does,
+/// else `~/.pi/agent`.
+fn pi_home() -> Option<PathBuf> {
+    let Some(dir) = env::var_os("PI_CODING_AGENT_DIR").filter(|dir| !dir.is_empty()) else {
+        return env::home_dir().map(|home| home.join(".pi").join("agent"));
+    };
+    let dir = PathBuf::from(dir);
+    match dir.strip_prefix("~") {
+        Ok(rest) => env::home_dir().map(|home| home.join(rest)),
+        Err(_) => Some(dir),
+    }
+}
+
+/// Whether the `mcp.json` at `config` defines a `loops` server; false if
+/// it can't be read.
+fn has_loops_server(config: &Path) -> bool {
+    fs::read(config)
+        .ok()
+        .and_then(|text| serde_json::from_slice::<Value>(&text).ok())
+        .is_some_and(|config| config["mcpServers"]["loops"].is_object())
 }

@@ -81,7 +81,7 @@ main() {
       ;;
   esac
   echo
-  echo "Next, add it to your agents (Claude Code, Codex, Antigravity) and Herdr:"
+  echo "Next, add it to your agents (Claude Code, Codex, Antigravity, Pi) and Herdr:"
   echo "  loops setup"
   echo "Other agents take the server command: loops mcp"
 }

@@ -10,6 +10,9 @@ use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
 /// What Claude Code calls itself to its servers.
 const CLAUDE_CODE: &str = "claude-code";
 
+/// What Pi calls itself.
+const PI: &str = "pi";
+
 struct Server {
     child: Child,
     /// None once the agent has hung up.
@@ -41,7 +44,26 @@ impl Server {
         session: Option<&str>,
     ) -> Server {
         let mut server = Server::spawn(env, terminal, session, None);
-        server.info = server.request(
+        server.initialize(client);
+        server
+    }
+
+    /// Started by Pi with loops' extension: its session named, and the
+    /// other agents' blanked.
+    fn started_by_pi(env: &Env, terminal: Option<&str>, session: &str) -> Server {
+        let mut command = env.command(terminal, &env.work());
+        command
+            .env("CLAUDE_CODE_SESSION_ID", "")
+            .env("ANTIGRAVITY_CONVERSATION_ID", "")
+            .env("CODEX_THREAD_ID", "")
+            .env("PI_SESSION_ID", session);
+        let mut server = Server::run(command);
+        server.initialize(PI);
+        server
+    }
+
+    fn initialize(&mut self, client: &str) {
+        self.info = self.request(
             "initialize",
             json!({
                 "protocolVersion": "2025-06-18",
@@ -49,8 +71,7 @@ impl Server {
                 "clientInfo": { "name": client, "version": "0" },
             }),
         );
-        server.send(&json!({ "jsonrpc": "2.0", "method": "notifications/initialized" }));
-        server
+        self.send(&json!({ "jsonrpc": "2.0", "method": "notifications/initialized" }));
     }
 
     /// Started as Claude Code 2.1.340 starts it: `server/discover` and no
@@ -97,6 +118,11 @@ impl Server {
         if let Some(session) = session {
             command.env("CLAUDE_CODE_SESSION_ID", session);
         }
+        Server::run(command)
+    }
+
+    /// `loops mcp`, by `command`, which has the rest of its settings.
+    fn run(mut command: Command) -> Server {
         let mut child = command
             .arg("mcp")
             .stdin(Stdio::piped())
@@ -583,14 +609,36 @@ fn started_by_another_agent_it_loads_nothing_until_a_call() {
         let labels = env.state();
         // An agent started from Claude Code's shell, in a terminal of its
         // own, with the session id it inherited.
-        let mut server = start("antigravity-client", &env, Some("rig/t3"), Some(S));
-        server.settle();
-        assert_eq!(env.state(), labels);
-        assert_eq!(env.session_file(S).unwrap()["terminal"], "t8k");
-        // Nor has it a session to take off a terminal as it ends.
-        server.hang_up();
-        assert_eq!(env.state(), labels);
+        // Pi without loops' extension is one too.
+        for client in ["antigravity-client", PI] {
+            let mut server = start(client, &env, Some("rig/t3"), Some(S));
+            server.settle();
+            assert_eq!(env.state(), labels);
+            assert_eq!(env.session_file(S).unwrap()["terminal"], "t8k");
+            // Nor has it a session to take off a terminal as it ends.
+            server.hang_up();
+            assert_eq!(env.state(), labels);
+        }
     }
+}
+
+#[test]
+fn started_by_pi_s_extension_a_session_shows_its_loops_at_once() {
+    let env = Env::new();
+    // An earlier session, whose server never got to take them off.
+    env.session("earlier", T, &["add", "Call Hans"]);
+    let mut server = Server::started_by_pi(&env, T, "pi-1");
+    server.settle();
+    assert_eq!(env.label("t8k"), None);
+    server.call("add", json!({ "items": ["Pick A or B"] }));
+    assert_eq!(env.mirror("t8k").unwrap()["session"], "pi-1");
+    server.hang_up();
+    assert_eq!(env.label("t8k"), None);
+
+    // Resumed, they're back before any call.
+    let mut server = Server::started_by_pi(&env, T, "pi-1");
+    server.settle();
+    assert_eq!(env.label_texts("t8k"), ["Pick A or B"]);
 }
 
 /// A Claude Code background job and its session.

@@ -1,10 +1,10 @@
 //! `loops upgrade`: the latest release, when it is newer than this
 //! binary, installed over it by the installer built in, `docs/install.sh`,
 //! and the new binary's `loops setup --refresh` then run to update the
-//! Herdr mod and the Antigravity plugin where they're installed. A binary
-//! Homebrew installed is left to Homebrew. `loops mcp` starts it in the
-//! background at most once a day. The network is reached only through
-//! `curl`, as the installer does.
+//! Herdr mod, the Antigravity plugin and the Pi extension where they're
+//! installed. A binary Homebrew installed is left to Homebrew. `loops mcp`
+//! starts it in the background at most once a day. The network is reached
+//! only through `curl`, as the installer does.
 
 use crate::setup::say;
 use crate::store;

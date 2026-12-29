@@ -49,7 +49,7 @@ mkdir -p "$work/plugin/.claude-plugin" "$work/plugin/bin"
 printf '{"name": "loops", "version": "0.0.0"}\n' >"$work/plugin/.claude-plugin/plugin.json"
 cat >"$work/plugin/bin/loops" <<EOF
 #!/bin/sh
-exec env -u CLAUDE_CODE_SESSION_ID -u ANTIGRAVITY_CONVERSATION_ID -u CODEX_THREAD_ID \\
+exec env -u CLAUDE_CODE_SESSION_ID -u ANTIGRAVITY_CONVERSATION_ID -u CODEX_THREAD_ID -u PI_SESSION_ID \\
   XDG_STATE_HOME='$work/state' HC_TERMINAL_ID= HC_BIN=false LOOPS_NO_UPDATE=1 \\
   '$root/target/debug/loops' "\$@"
 EOF

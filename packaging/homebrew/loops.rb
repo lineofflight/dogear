@@ -33,8 +33,8 @@ class Loops < Formula
 
   def caveats
     <<~EOS
-      Add loops to Claude Code, Codex, Antigravity and Herdr, whichever
-      you have (again after each upgrade):
+      Add loops to Claude Code, Codex, Antigravity, Pi and Herdr,
+      whichever you have (again after each upgrade):
         loops setup
 
       Other agents take the server command: loops mcp

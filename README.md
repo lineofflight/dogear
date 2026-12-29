@@ -32,7 +32,7 @@ loops updates itself: `loops mcp` looks for a new release once a day, and `loops
 loops setup
 ```
 
-This adds loops to Claude Code, Codex and Antigravity, whichever are on your `PATH`, and installs the Herdr mod if you have Herdr. Run again, it leaves alone what's already set up. An upgrade updates the mod and the Antigravity plugin with it; after `brew upgrade loops`, run `loops setup` for that.
+This adds loops to Claude Code, Codex, Antigravity and Pi, whichever are on your `PATH`, and installs the Herdr mod if you have Herdr. Run again, it leaves alone what's already set up. An upgrade updates the mod, the Antigravity plugin and the Pi extension with it; after `brew upgrade loops`, run `loops setup` for that.
 
 Other agents that run stdio MCP servers take the same command, `loops mcp`. The server tells the agent when to use it, so there's nothing to add to your `AGENTS.md`.
 
@@ -53,6 +53,8 @@ default_tools_approval_mode = "approve"
 ```
 
 Antigravity, from a clone of this repository (see [the plugin's README](integrations/agy/README.md)): `agy mcp add loops loops mcp`, then `agy plugin install ./integrations/agy` and `agy plugin enable loops`.
+
+Pi, also from a clone: copy `integrations/pi/loops.ts` to `~/.pi/agent/extensions/` (see [the extension's README](integrations/pi/README.md)). Don't add loops to Pi's `mcp.json` as well: that entry wins, and gets no session id.
 
 ## Herdr
 
@@ -84,6 +86,8 @@ Known gaps:
 
 - After `/clear` in Claude Code, loops stay with the old session until Claude Code restarts.
 - Without the `env_vars` line above, Codex doesn't show its loops in Herdr.
+- Pi shows its model the tools' descriptions but not the server's instructions, so it may record less.
+- `loops` run in the shell of a Pi started from another agent's shell uses that agent's ledger. The tools use Pi's.
 - A Claude Code background job opened with `claude attach` shows its loops in no tab.
 - `loops adopt` can't tell a running session that shows its loops in no Herdr tab from an ended one: check `--list` first.
 
