@@ -12,6 +12,9 @@
 //! When the session's agent goes, `loops mcp` takes its loops off the
 //! label, and the file keeps them.
 //!
+//! The file also names the workspace the session last ran in, so that
+//! `loops adopt` (`adopt.rs`) finds what an ended session left there.
+//!
 //! With no session id, a person in a shell or an agent that gives none,
 //! the ledger is the terminal's label itself inside Herdr, and a local
 //! file for the workspace outside it, beside the `sessions` folder.
@@ -62,7 +65,7 @@ impl fmt::Display for Error {
 impl std::error::Error for Error {}
 
 impl Error {
-    fn new(message: impl Into<String>) -> Self {
+    pub(crate) fn new(message: impl Into<String>) -> Self {
         Error {
             message: message.into(),
             code: 1,
@@ -76,11 +79,13 @@ pub enum Store {
     /// An agent session's file, mirrored to the label of the Herdr
     /// terminal the session runs in, when it runs in one. `origin` is the
     /// session it was moved from, for a Claude Code background job,
-    /// whose open loops it takes on.
+    /// whose open loops it takes on. `workspace` is the one it runs in,
+    /// kept in the file for `loops adopt` to find it by.
     Session {
         id: String,
         file: PathBuf,
         terminal: Option<String>,
+        workspace: Option<String>,
         origin: Option<String>,
     },
     /// A Herdr terminal's `herdr.loops` label, by the terminal's address.
@@ -115,6 +120,13 @@ pub fn workspace_root(dir: &Path) -> PathBuf {
         .find(|d| d.join(".git").exists())
         .map(Path::to_path_buf)
         .unwrap_or(dir)
+}
+
+/// The workspace the current directory is in, as a session's file names
+/// it, if there is a current directory.
+pub(crate) fn current_workspace() -> Option<String> {
+    let dir = std::env::current_dir().ok()?;
+    Some(workspace_root(&dir).to_string_lossy().into_owned())
 }
 
 /// Where local ledgers are kept: `$XDG_STATE_HOME/loops`, else
@@ -188,15 +200,17 @@ fn hc_failed(out: &Output, fallback: String) -> Error {
 
 /// A terminal's label, and the mirror beside it: the session that last
 /// mirrored its ledger there, if any, and the loops as it left them.
+/// `live` is whether the terminal still runs.
 #[derive(Debug, Default)]
-struct Label {
+pub(crate) struct Label {
     loops: Vec<Entry>,
-    session: Option<String>,
+    pub(crate) session: Option<String>,
     mirrored: Vec<Entry>,
+    pub(crate) live: bool,
 }
 
 /// `terminal`'s label and its mirror.
-fn read_label(terminal: &str) -> Result<Label, Error> {
+pub(crate) fn read_label(terminal: &str) -> Result<Label, Error> {
     let out = hc(&["get", "--json", terminal])?;
     if !out.status.success() {
         return Err(hc_failed(
@@ -212,6 +226,7 @@ fn read_label(terminal: &str) -> Result<Label, Error> {
         loops: ledger::parse(label(LABEL)),
         session: mirror["session"].as_str().map(String::from),
         mirrored: ledger::from_value(&mirror["loops"]),
+        live: data["state"].as_str() == Some("live"),
     })
 }
 
@@ -228,7 +243,11 @@ fn write_label(terminal: &str, entries: &[Entry], session: Option<&str>) -> Resu
 
 /// Sets `terminal`'s label to `entries`, none removing it, and, when
 /// given, the mirror beside it to `mirror`, a blank one removing it.
-fn set_label(terminal: &str, entries: &[Entry], mirror: Option<&str>) -> Result<(), Error> {
+pub(crate) fn set_label(
+    terminal: &str,
+    entries: &[Entry],
+    mirror: Option<&str>,
+) -> Result<(), Error> {
     let mut label = format!("{LABEL}=");
     if !entries.is_empty() {
         label += &ledger::serialize(entries);
@@ -276,43 +295,64 @@ fn write_json(file: &Path, data: &Value) -> Result<(), Error> {
 }
 
 /// Removes `file`, if it is there.
-fn remove(file: &Path) -> Result<(), Error> {
+pub(crate) fn remove(file: &Path) -> Result<(), Error> {
     match fs::remove_file(file) {
         Err(e) if e.kind() != io::ErrorKind::NotFound => Err(write_failed(file, e)),
         _ => Ok(()),
     }
 }
 
-/// What a session's file holds: its loops, the terminal they were last
-/// mirrored to, and the session whose loops it took on, if it did.
+/// What a session's file holds: the session's id, its loops, the terminal
+/// they were last mirrored to, the workspace the session last ran in,
+/// which files from before `loops adopt` lack, and the session whose
+/// loops it took on as a background job, if it did.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
-struct Saved {
-    loops: Vec<Entry>,
-    terminal: Option<String>,
+pub(crate) struct Saved {
+    pub(crate) session: Option<String>,
+    pub(crate) loops: Vec<Entry>,
+    pub(crate) terminal: Option<String>,
+    pub(crate) workspace: Option<String>,
     adopted: Option<String>,
 }
 
 impl Saved {
-    fn read(file: &Path) -> Result<Saved, Error> {
+    pub(crate) fn read(file: &Path) -> Result<Saved, Error> {
         let data = read_json(file)?;
         let text = |name: &str| data[name].as_str().map(String::from);
         Ok(Saved {
+            session: text("session"),
             loops: ledger::from_value(&data["loops"]),
             terminal: text("terminal"),
+            workspace: text("workspace"),
             adopted: text("adopted"),
         })
+    }
+
+    /// The loops as the session `id`, whose file this is, would read them
+    /// now: with what was dismissed on `label`, that of the terminal it
+    /// last mirrored to, gone, and what was handed to it there. If the
+    /// label couldn't be read, or went to another session, the file
+    /// stands.
+    pub(crate) fn as_shown(&self, id: &str, label: Option<&Label>) -> Vec<Entry> {
+        match label.filter(|label| label.session.as_deref() == Some(id)) {
+            Some(label) => ledger::merge(&self.loops, &label.mirrored, &label.loops),
+            None => self.loops.clone(),
+        }
     }
 
     /// Writes the file, and removes the files of sessions long unused.
     /// With no loops, no file is left behind, unless it has to say whose
     /// it took on.
-    fn write(&self, file: &Path, id: &str) -> Result<(), Error> {
+    fn write(&self, file: &Path) -> Result<(), Error> {
         if self.loops.is_empty() && self.adopted.is_none() {
             return remove(file);
         }
-        let mut data = json!({ "session": id, "loops": self.loops });
+        let mut data = json!({ "session": self.session, "loops": self.loops });
         if let Some(terminal) = &self.terminal {
             data["terminal"] = json!(terminal);
+        }
+        if let Some(workspace) = &self.workspace {
+            data["workspace"] = json!(workspace);
         }
         if let Some(adopted) = &self.adopted {
             data["adopted"] = json!(adopted);
@@ -376,6 +416,7 @@ impl Store {
                     id,
                     file,
                     terminal,
+                    workspace: current_workspace(),
                     origin: None,
                 })
             }
@@ -431,18 +472,16 @@ impl Store {
                 id,
                 file,
                 terminal,
+                workspace,
                 origin,
             } => {
                 let saved = Saved::read(file)?;
                 let label = terminal.as_deref().map(read_label).transpose()?;
                 // A session moved from another takes on that one's loops,
-                // once, as that one would read them now: with what was
-                // dismissed on its label since gone, and what was handed
-                // to it there. That label is in the terminal the other
-                // last mirrored to, wherever this session is; if it
-                // can't be read, or went to another session, the file
-                // stands. They move, so the other keeps none, and its
-                // file goes.
+                // once, as that one would read them now, by the label in
+                // the terminal the other last mirrored to, wherever this
+                // session is. They move, so the other keeps none, and
+                // its file goes.
                 let origin = origin
                     .as_ref()
                     .filter(|origin| saved.adopted.as_ref() != Some(*origin))
@@ -455,16 +494,11 @@ impl Store {
                 let mut ours = saved.loops.clone();
                 if let Some((origin, theirs)) = &origin {
                     let theirs = Saved::read(theirs)?;
-                    let shown = theirs
+                    let label = theirs
                         .terminal
                         .as_deref()
-                        .and_then(|terminal| read_label(terminal).ok())
-                        .filter(|label| label.session.as_ref() == Some(*origin));
-                    let theirs = match shown {
-                        Some(label) => ledger::merge(&theirs.loops, &label.mirrored, &label.loops),
-                        None => theirs.loops,
-                    };
-                    ours = ledger::merge(&ours, &[], &theirs);
+                        .and_then(|terminal| read_label(terminal).ok());
+                    ours = ledger::merge(&ours, &[], &theirs.as_shown(origin, label.as_ref()));
                 }
                 let adopted = origin
                     .as_ref()
@@ -502,14 +536,16 @@ impl Store {
                     saved.leave_for(terminal, id);
                 }
                 let now = Saved {
+                    session: Some(id.clone()),
                     loops,
                     terminal: terminal.clone().or_else(|| saved.terminal.clone()),
+                    workspace: workspace.clone().or_else(|| saved.workspace.clone()),
                     adopted,
                 };
                 if now == saved {
                     touch(file);
                 } else {
-                    now.write(file, id)?;
+                    now.write(file)?;
                 }
                 if let Some((_, theirs)) = &origin {
                     remove(theirs)?;
@@ -549,11 +585,12 @@ impl Store {
             // session's own.
             let kept = ledger::merge(&label.loops, &handed, &[]);
             let now = Saved {
+                session: Some(id.clone()),
                 loops: ledger::merge(&saved.loops, &label.mirrored, &kept),
                 ..saved.clone()
             };
             if now != saved {
-                now.write(file, id)?;
+                now.write(file)?;
             }
         }
         set_label(terminal, &handed, Some(""))
@@ -572,7 +609,11 @@ impl Store {
     pub fn save(&self, entries: &[Entry]) -> Result<(), Error> {
         match self {
             Store::Session {
-                id, file, terminal, ..
+                id,
+                file,
+                terminal,
+                workspace,
+                ..
             } => {
                 let saved = Saved::read(file)?;
                 if let Some(terminal) = terminal {
@@ -580,11 +621,13 @@ impl Store {
                     saved.leave_for(terminal, id);
                 }
                 let now = Saved {
+                    session: Some(id.clone()),
                     loops: entries.to_vec(),
                     terminal: terminal.clone().or(saved.terminal),
+                    workspace: workspace.clone().or(saved.workspace),
                     adopted: saved.adopted,
                 };
-                now.write(file, id)
+                now.write(file)
             }
             Store::Herdr { terminal } => write_label(terminal, entries, None),
             Store::Workspace { root, file } => {

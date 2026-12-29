@@ -68,13 +68,24 @@ A `<n> loops` button at the top right, beside Files and Changes, counts the focu
 
 ## How it works
 
-The agent records a loop when the conversation moves past a question or idea, and closes it once it's settled. Each agent session has its own ledger: resume the session, in Herdr or out, and its loops come back. A new session starts empty. A Claude Code session moved to the background takes its loops along, and shows them in the tab you watch it from. Ledgers live under `~/.local/state/loops`, or `$XDG_STATE_HOME/loops` if set.
+The agent records a loop when the conversation moves past a question or idea, and closes it once it's settled. Each agent session has its own ledger: resume the session, in Herdr or out, and its loops come back. A new session starts empty, and can take on what an ended one left (below). A Claude Code session moved to the background takes its loops along, and shows them in the tab you watch it from. Ledgers live under `~/.local/state/loops`, or `$XDG_STATE_HOME/loops` if set.
+
+When an agent crashes, the computer restarts or you switch agents, pick up what the ended sessions left in the same workspace. Each git worktree is a workspace of its own.
+
+```
+loops adopt              # take on the last session's loops
+loops adopt --list       # see what's there
+loops adopt 0198c0de     # take on one session's, by the start of its id
+loops adopt --all
+loops adopt --drop       # delete them instead; also takes an id or --all
+```
 
 Known gaps:
 
 - After `/clear` in Claude Code, loops stay with the old session until Claude Code restarts.
 - Without the `env_vars` line above, Codex doesn't show its loops in Herdr.
 - A Claude Code background job opened with `claude attach` shows its loops in no tab.
+- `loops adopt` can't tell a running session that shows its loops in no Herdr tab from an ended one: check `--list` first.
 
 ## Development
 

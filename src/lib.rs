@@ -3,9 +3,11 @@
 //! a file of the agent session's own, mirrored to the Herdr terminal's
 //! `herdr.loops` label inside Herdr. `loops herdr install` puts the
 //! Herdr mod that shows it, built into the binary, into Herdr,
+//! `loops adopt` takes on what ended sessions left open,
 //! `loops setup` adds loops to the agents found and installs that mod,
 //! and `loops upgrade`, which `loops mcp` runs daily, updates the binary.
 
+pub mod adopt;
 pub mod herdr;
 pub mod job;
 pub mod ledger;

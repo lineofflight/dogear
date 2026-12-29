@@ -1,7 +1,8 @@
 //! The `loops` command line, as the Python prototype had it, plus an
-//! agent session's own ledger, a workspace's outside Herdr, `loops mcp`,
-//! `loops setup`, `loops upgrade` and `loops herdr`.
+//! agent session's own ledger, a workspace's outside Herdr, `loops adopt`,
+//! `loops mcp`, `loops setup`, `loops upgrade` and `loops herdr`.
 
+use loops::adopt::{self, Orphan};
 use loops::job;
 use loops::ledger;
 use loops::store::{self, Error, Store};
@@ -9,7 +10,7 @@ use std::io::Write;
 use std::process::ExitCode;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-const USAGE: &str = "Usage: loops [--terminal <id>] [list [--json] | add <text>... | done <idx-or-match>... | clear | mcp | setup | upgrade | herdr install | herdr uninstall]";
+const USAGE: &str = "Usage: loops [--terminal <id>] [list [--json] | add <text>... | done <idx-or-match>... | clear | adopt [--list | --all | <id-prefix>] | adopt --drop [--all | <id-prefix>] | mcp | setup | upgrade | herdr install | herdr uninstall]";
 
 const HELP: &str = "
 Commands:
@@ -17,6 +18,11 @@ Commands:
   add <text>...           Record each text as a loop
   done <idx-or-match>...  Close loops by number or by text they contain
   clear                   Close them all
+  adopt [<id-prefix>]     Take on the loops the last session to end here left,
+                          or those of the session whose id starts so
+  adopt --all             Take on those of every ended session
+  adopt --list            Print them, changing nothing
+  adopt --drop [...]      Delete them instead: the last one's, <id-prefix> or --all
   mcp                     Serve these as MCP tools over stdio
   setup                   Add loops to the agents found here, and the Herdr mod
   upgrade                 Install the latest release, as mcp does daily
@@ -59,6 +65,82 @@ fn now() -> u64 {
         .duration_since(UNIX_EPOCH)
         .map(|d| d.as_secs())
         .unwrap_or_default()
+}
+
+/// How long ago `then` was, in its largest whole unit.
+fn ago(then: SystemTime) -> String {
+    let minutes = then.elapsed().unwrap_or_default().as_secs() / 60;
+    match minutes {
+        0 => "just now".into(),
+        1..60 => format!("{minutes}m ago"),
+        60..1440 => format!("{}h ago", minutes / 60),
+        _ => format!("{}d ago", minutes / 1440),
+    }
+}
+
+/// An ended session's short id, when it was last used, and its loops.
+fn describe(orphan: &Orphan) -> String {
+    let id: String = orphan.id.chars().take(8).collect();
+    let mut text = format!("{id}  {}\n", ago(orphan.used));
+    for line in ledger::numbered(&orphan.loops).lines() {
+        text += &format!("  {line}\n");
+    }
+    text
+}
+
+/// `loops adopt`, into `store`. None when `args` make no sense.
+fn adopt(store: &Store, args: &[String]) -> Option<Result<(), Error>> {
+    let (mut list, mut all, mut drop, mut prefix) = (false, false, false, None);
+    for arg in args {
+        match arg.trim() {
+            "--list" => list = true,
+            "--all" => all = true,
+            "--drop" => drop = true,
+            id if id.is_empty() || id.starts_with('-') || prefix.is_some() => return None,
+            id => prefix = Some(id),
+        }
+    }
+    if (list && args.len() > 1) || (all && prefix.is_some()) {
+        return None;
+    }
+
+    let mut orphans = adopt::find(store);
+    let mut left = 0;
+    if let Some(prefix) = prefix {
+        orphans = match adopt::pick(orphans, prefix) {
+            Ok(orphan) => vec![orphan],
+            Err(e) => return Some(Err(e)),
+        };
+    } else if orphans.is_empty() {
+        eprintln!("loops: no orphaned loops");
+        return Some(Ok(()));
+    } else if !list && !all {
+        left = orphans.len() - 1;
+        orphans.truncate(1);
+    }
+
+    if list {
+        print(&orphans.iter().map(describe).collect::<String>());
+        return Some(Ok(()));
+    }
+    if drop {
+        return Some(orphans.iter().try_for_each(|orphan| {
+            orphan.drop()?;
+            print(&format!("Dropped {}", describe(orphan)));
+            Ok(())
+        }));
+    }
+    Some(adopt::take(store, orphans).map(|entries| {
+        print(&ledger::numbered(&entries));
+        if left > 0 {
+            let sessions = if left == 1 {
+                "session remains"
+            } else {
+                "sessions remain"
+            };
+            eprintln!("loops: {left} older orphaned {sessions} (run `loops adopt --list`)");
+        }
+    }))
 }
 
 fn run(argv: &[String]) -> u8 {
@@ -174,6 +256,10 @@ fn run(argv: &[String]) -> u8 {
             Ok(())
         }),
         "clear" => store.clear(),
+        "adopt" => match adopt(&store, args) {
+            Some(result) => result,
+            None => return usage(),
+        },
         _ => return usage(),
     };
     match result {

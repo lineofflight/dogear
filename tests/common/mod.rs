@@ -35,6 +35,12 @@ try:
         pids = json.load(f)
 except OSError:
     pids = {}
+# What a terminal's state is, where a test says: {"<terminal>": "<state>"}.
+try:
+    with open(os.path.join(os.path.dirname(state_file), "states.json")) as f:
+        states = json.load(f)
+except OSError:
+    states = {}
 
 if args and args[0] == "ls":
     print(json.dumps({"terminals": [{"address": term, "state": "live"} for term in state]}))
@@ -46,7 +52,7 @@ if args and args[0] == "get":
     if term not in state:
         sys.stderr.write(f'error: no terminal "{term}"\n')
         sys.exit(3)
-    shown = {"address": term, "state": "live", "labels": state[term]}
+    shown = {"address": term, "state": states.get(term, "live"), "labels": state[term]}
     if term in pids:
         shown["pid"] = pids[term]
     print(json.dumps(shown))
@@ -226,6 +232,12 @@ impl Env {
             .unwrap_or_else(|_| json!({}));
         pids[terminal] = json!(pid);
         fs::write(file, pids.to_string()).unwrap();
+    }
+
+    /// Makes `terminal` finished: `hc get` still shows it, no longer live.
+    pub fn finish(&self, terminal: &str) {
+        let file = self.dir.path().join("states.json");
+        fs::write(file, json!({ terminal: "finished" }).to_string()).unwrap();
     }
 
     /// Claude Code's config directory, in place of `~/.claude`.
