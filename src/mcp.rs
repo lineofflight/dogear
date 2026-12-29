@@ -8,8 +8,9 @@
 //!
 //! Inside Herdr the terminal's label shows a session's loops only while
 //! its agent runs there: as the server ends, with the agent, it takes
-//! them off the label, and started by Claude Code it puts its session's
-//! there at once, without waiting for a call.
+//! them off the label, and started by Claude Code, or by Pi with its
+//! extension, it puts its session's there at once, without waiting for a
+//! call.
 
 use crate::ledger::{self, Entry};
 use crate::store::{Error, Store};
@@ -98,6 +99,9 @@ const SESSION_META: [&str; 2] = ["threadId", "antigravity.google/root_conversati
 /// `server/discover`.
 const CLAUDE_CODE: &str = "claude-code";
 
+/// What Pi calls itself.
+const PI: &str = "pi";
+
 /// How long the server's end waits for its sessions' loops to leave
 /// their terminals: the work of milliseconds, unless `hc` hangs.
 const LEAVE: Duration = Duration::from_secs(2);
@@ -110,7 +114,8 @@ pub struct Loops {
     open: Arc<Open>,
     /// The ledgers it was asked for, to leave their terminals as it ends.
     served: Arc<Mutex<Vec<Store>>>,
-    /// Whether Claude Code has said it is the agent.
+    /// Whether an agent whose session is in the environment has said it
+    /// is the agent.
     met: Arc<AtomicBool>,
     tool_router: ToolRouter<Loops>,
 }
@@ -160,11 +165,17 @@ impl Loops {
     /// its terminal at once, and what another session left there goes.
     /// In a task of its own, so the agent's answer doesn't wait for it.
     ///
+    /// So does Pi's when loops' extension started it, which sets
+    /// `PI_SESSION_ID` and blanks the other agents' ids.
+    ///
     /// Any other agent names its session only in a call. One started from
-    /// Claude Code's shell inherits that session's id, and loading its
-    /// ledger here would take its label from its own terminal.
+    /// Claude Code's shell, a Pi without the extension included, inherits
+    /// that session's id, and loading its ledger here would take its label
+    /// from its own terminal.
     fn meet(&self, client: &str) {
-        if client != CLAUDE_CODE || self.met.swap(true, Ordering::Relaxed) {
+        let in_env = client == CLAUDE_CODE
+            || client == PI && std::env::var("PI_SESSION_ID").is_ok_and(|id| !id.trim().is_empty());
+        if !in_env || self.met.swap(true, Ordering::Relaxed) {
             return;
         }
         let loops = self.clone();

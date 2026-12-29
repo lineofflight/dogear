@@ -381,11 +381,12 @@ fn clear_empties_the_file_and_the_label() {
 }
 
 #[test]
-fn antigravity_and_codex_name_their_sessions_too() {
+fn antigravity_codex_and_pi_name_their_sessions_too() {
     let env = Env::new();
     for (var, id) in [
         ("ANTIGRAVITY_CONVERSATION_ID", "agy-1"),
         ("CODEX_THREAD_ID", "codex-1"),
+        ("PI_SESSION_ID", "pi-1"),
     ] {
         let run = |args: &[&str]| {
             let out = env

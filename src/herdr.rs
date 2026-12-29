@@ -56,7 +56,7 @@ fn herdr_app() -> Option<PathBuf> {
 /// A symlink in the mod's place is most likely a checkout linked in for
 /// development: writing through it, or removing it, would touch the
 /// checkout's own files.
-fn is_symlink(path: &Path) -> bool {
+pub(crate) fn is_symlink(path: &Path) -> bool {
     fs::symlink_metadata(path).is_ok_and(|meta| meta.file_type().is_symlink())
 }
 
@@ -112,9 +112,9 @@ fn put(dir: &Path) -> Result<(), String> {
 }
 
 /// Writes `name` in `dir` by way of a file beside it renamed into place,
-/// so Herdr never reads half of one, and a link there is replaced rather
-/// than written through.
-fn write(dir: &Path, name: &str, text: &str) -> std::io::Result<()> {
+/// so its reader never gets half of one, and a link there is replaced
+/// rather than written through.
+pub(crate) fn write(dir: &Path, name: &str, text: &str) -> std::io::Result<()> {
     let staged = dir.join(format!(".{name}.loops"));
     fs::write(&staged, text)
         .and_then(|()| fs::rename(&staged, dir.join(name)))

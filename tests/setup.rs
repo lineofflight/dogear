@@ -3,7 +3,7 @@
 //! the real ones do theirs, so nothing of the user's agents, Herdr or
 //! ledgers is read or written.
 
-use loops::setup::{AGY_FILES, CODEX_TABLE};
+use loops::setup::{AGY_FILES, CODEX_TABLE, PI_EXTENSION};
 use std::collections::BTreeMap;
 use std::fs;
 use std::os::unix::fs::PermissionsExt;
@@ -13,6 +13,9 @@ use tempfile::TempDir;
 
 /// The plugin in this checkout.
 const AGY_SOURCE: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/integrations/agy");
+
+/// The Pi extension's folder in this checkout.
+const PI_SOURCE: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/integrations/pi");
 
 /// The Herdr mod in this checkout.
 const MOD_SOURCE: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/integrations/herdr/mods/loops");
@@ -28,9 +31,10 @@ const XDG: [&str; 6] = [
 
 /// Where the agents keep their config, which `loops setup` must not
 /// take from the user's environment.
-const AGENT_HOMES: [&str; 4] = [
+const AGENT_HOMES: [&str; 5] = [
     "CLAUDE_CONFIG_DIR",
     "CODEX_HOME",
+    "PI_CODING_AGENT_DIR",
     "HERDR_APP_HOME",
     "HERDR_APP_BIN",
 ];
@@ -146,6 +150,7 @@ impl Env {
         env.mock("claude", CLAUDE);
         env.mock("codex", CODEX);
         env.mock("agy", AGY);
+        env.mock("pi", "exit 1");
         env.mock("herdr-app", "");
         env.mock(
             "failing-claude",
@@ -224,6 +229,10 @@ impl Env {
         fs::write(env.agy_plugin().with_file_name(".loops-enabled"), "").unwrap();
         fs::write(env.agy_servers(), servers).unwrap();
         env
+    }
+
+    fn pi_extension(&self) -> PathBuf {
+        self.home().join(".pi/agent/extensions/loops.ts")
     }
 
     fn herdr_home(&self) -> PathBuf {
@@ -358,12 +367,33 @@ fn the_built_in_plugin_files_are_the_plugin_s_files() {
     assert_eq!(built_in, on_disk);
 }
 
+/// The checkout's extension, and nothing else in the folder.
+fn assert_pi_installed(env: &Env) {
+    let on_disk = fs::read(Path::new(PI_SOURCE).join("loops.ts")).unwrap();
+    let extensions = env.pi_extension().parent().unwrap().to_path_buf();
+    assert_eq!(
+        snapshot(&extensions),
+        BTreeMap::from([(env.pi_extension(), on_disk)])
+    );
+}
+
+#[test]
+fn the_built_in_pi_extension_is_the_checkout_s() {
+    let on_disk = fs::read_to_string(Path::new(PI_SOURCE).join("loops.ts")).unwrap();
+    assert_eq!(PI_EXTENSION, on_disk);
+    // Pi's session wins only if every other agent's id is blanked.
+    for var in loops::store::SESSION_VARS {
+        let value = if var == "PI_SESSION_ID" { "id" } else { "\"\"" };
+        assert!(on_disk.contains(&format!("{var}: {value}")), "{var}");
+    }
+}
+
 #[test]
 fn nothing_found_changes_nothing() {
     let env = Env::new();
     assert_eq!(
         env.ok(),
-        "Claude Code: not found\nCodex: not found\nAntigravity: not found\nHerdr: not found\n"
+        "Claude Code: not found\nCodex: not found\nAntigravity: not found\nPi: not found\nHerdr: not found\n"
     );
     assert!(snapshot(&env.home()).is_empty());
     assert!(snapshot(&env.path("tmp")).is_empty());
@@ -371,10 +401,12 @@ fn nothing_found_changes_nothing() {
 
 #[test]
 fn sets_up_each_agent_found_and_herdr() {
-    let env = Env::with(&["claude", "codex", "agy", "herdr-app"]);
+    let env = Env::with(&["claude", "codex", "agy", "pi", "herdr-app"]);
     assert_eq!(
         env.ok(),
-        format!("Claude Code: set up\nCodex: set up\nAntigravity: set up\n{HERDR_SET_UP}\n")
+        format!(
+            "Claude Code: set up\nCodex: set up\nAntigravity: set up\nPi: set up\n{HERDR_SET_UP}\n"
+        )
     );
     assert_eq!(
         env.calls("claude"),
@@ -395,6 +427,7 @@ fn sets_up_each_agent_found_and_herdr() {
         snapshot(&env.path("tmp")).is_empty(),
         "left the plugin it installed from behind"
     );
+    assert_pi_installed(&env);
     assert_mod_installed(&env);
     assert_eq!(
         env.calls("herdr-app"),
@@ -413,14 +446,14 @@ fn the_codex_table_is_the_readme_s() {
 
 #[test]
 fn a_second_run_changes_nothing() {
-    let env = Env::with(&["claude", "codex", "agy", "herdr-app"]);
+    let env = Env::with(&["claude", "codex", "agy", "pi", "herdr-app"]);
     env.ok();
     let before = snapshot(&env.home());
     let calls = |env: &Env| ["agy", "codex", "herdr-app"].map(|name| env.calls(name).len());
     let called = calls(&env);
     assert_eq!(
         env.ok(),
-        "Claude Code: already set up\nCodex: already set up\nAntigravity: already set up\nHerdr: already set up\n"
+        "Claude Code: already set up\nCodex: already set up\nAntigravity: already set up\nPi: already set up\nHerdr: already set up\n"
     );
     assert_eq!(snapshot(&env.home()), before);
     // agy's two lists, codex's one, and no check.
@@ -504,7 +537,7 @@ fn codex_puts_back_a_config_it_cannot_read_after() {
     assert_eq!(fs::read_to_string(env.codex_config()).unwrap(), config);
     assert_eq!(
         String::from_utf8_lossy(&out.stdout),
-        "Claude Code: set up\nAntigravity: set up\nHerdr: not found\n"
+        "Claude Code: set up\nAntigravity: set up\nPi: not found\nHerdr: not found\n"
     );
 }
 
@@ -520,7 +553,7 @@ fn a_target_that_fails_leaves_the_rest_set_up() {
     );
     assert_eq!(
         String::from_utf8_lossy(&out.stdout),
-        format!("Codex: set up\nAntigravity: set up\n{HERDR_SET_UP}\n")
+        format!("Codex: set up\nAntigravity: set up\nPi: not found\n{HERDR_SET_UP}\n")
     );
 }
 
@@ -623,6 +656,75 @@ fn antigravity_replaces_a_plugin_for_a_leftover_server_config_alone() {
 }
 
 #[test]
+fn pi_goes_to_pi_coding_agent_dir() {
+    let env = Env::with(&["pi"]);
+    let home = env.path("pi-home");
+    for (dir, home) in [
+        (home.to_str().unwrap(), &home),
+        ("~/pi-home", &env.home().join("pi-home")),
+    ] {
+        let out = env
+            .command(&[])
+            .env("PI_CODING_AGENT_DIR", dir)
+            .output()
+            .unwrap();
+        assert!(out.status.success(), "{}", stderr(&out));
+        assert_eq!(
+            fs::read_to_string(home.join("extensions/loops.ts")).unwrap(),
+            PI_EXTENSION
+        );
+    }
+    assert!(!env.home().join(".pi").exists());
+}
+
+#[test]
+fn pi_replaces_an_extension_from_another_version() {
+    let env = Env::with(&["pi"]);
+    env.ok();
+    fs::write(env.pi_extension(), "an older extension").unwrap();
+    assert!(env.ok().contains("Pi: set up\n"));
+    assert_pi_installed(&env);
+}
+
+/// A checkout's extension linked in, in place of any installed.
+fn link_pi_extension(env: &Env) -> PathBuf {
+    let checkout = env.path("checkout.ts");
+    fs::write(&checkout, "the checkout's").unwrap();
+    fs::create_dir_all(env.pi_extension().parent().unwrap()).unwrap();
+    std::os::unix::fs::symlink(&checkout, env.pi_extension()).unwrap();
+    checkout
+}
+
+#[test]
+fn pi_leaves_a_linked_extension_alone() {
+    let env = Env::with(&["pi"]);
+    let checkout = link_pi_extension(&env);
+    assert!(env.ok().contains("Pi: already set up\n"));
+    refresh(&env);
+    assert_eq!(fs::read_link(env.pi_extension()).unwrap(), checkout);
+    assert_eq!(fs::read_to_string(checkout).unwrap(), "the checkout's");
+}
+
+#[test]
+fn pi_points_out_a_loops_server_in_mcp_json_and_leaves_it() {
+    let env = Env::with(&["pi"]);
+    let config = env.home().join(".pi/agent/mcp.json");
+    fs::create_dir_all(config.parent().unwrap()).unwrap();
+    for (text, noted) in [
+        (r#"{"mcpServers":{"loops":{"command":"loops"}}}"#, true),
+        (r#"{"mcpServers":{"other":{"command":"x"}}}"#, false),
+        ("not JSON", false),
+    ] {
+        fs::write(&config, text).unwrap();
+        let said = env.ok();
+        assert_eq!(said.contains("has a loops server"), noted, "{said}");
+        assert_eq!(fs::read_to_string(&config).unwrap(), text);
+        assert_pi_installed(&env);
+        refresh(&env);
+    }
+}
+
+#[test]
 fn herdr_is_found_by_its_home_alone() {
     let env = Env::new();
     fs::create_dir_all(env.herdr_home()).unwrap();
@@ -679,7 +781,7 @@ fn refresh(env: &Env) {
 
 #[test]
 fn a_refresh_adds_loops_nowhere() {
-    let env = Env::with(&["claude", "codex", "agy", "herdr-app"]);
+    let env = Env::with(&["claude", "codex", "agy", "pi", "herdr-app"]);
     fs::create_dir_all(env.herdr_home()).unwrap();
     refresh(&env);
     assert!(snapshot(&env.home()).is_empty());
@@ -691,8 +793,8 @@ fn a_refresh_adds_loops_nowhere() {
 }
 
 #[test]
-fn a_refresh_updates_the_installed_mod_and_plugin() {
-    let env = Env::with(&["claude", "codex", "agy", "herdr-app"]);
+fn a_refresh_updates_the_installed_mod_plugin_and_extension() {
+    let env = Env::with(&["claude", "codex", "agy", "pi", "herdr-app"]);
     env.ok();
     fs::write(env.mod_dir().join("main.js"), "an older mod").unwrap();
     fs::write(
@@ -700,11 +802,13 @@ fn a_refresh_updates_the_installed_mod_and_plugin() {
         "{\"version\":\"0.0.1\"}",
     )
     .unwrap();
+    fs::write(env.pi_extension(), "an older extension").unwrap();
     let calls = |env: &Env| ["claude", "codex", "agy", "herdr-app"].map(|name| env.calls(name));
     let before = calls(&env);
     refresh(&env);
     assert_mod_installed(&env);
     assert_agy_installed(&env);
+    assert_pi_installed(&env);
     let [claude, codex, agy, herdr] = calls(&env);
     assert_eq!([&claude, &codex], [&before[0], &before[1]]);
     let agy = &agy[before[2].len()..];
@@ -721,6 +825,15 @@ fn a_refresh_updates_the_installed_mod_and_plugin() {
     let unchanged = snapshot(&env.home());
     refresh(&env);
     assert_eq!(snapshot(&env.home()), unchanged);
+}
+
+#[test]
+fn a_refresh_leaves_a_removed_pi_extension_off() {
+    let env = Env::with(&["pi"]);
+    env.ok();
+    fs::remove_file(env.pi_extension()).unwrap();
+    refresh(&env);
+    assert!(!env.pi_extension().exists());
 }
 
 #[test]
@@ -782,7 +895,7 @@ fn a_refresh_says_what_failed() {
 
 #[test]
 fn setup_never_touches_ledgers_or_hc() {
-    let env = Env::with(&["claude", "codex", "agy", "herdr-app"]);
+    let env = Env::with(&["claude", "codex", "agy", "pi", "herdr-app"]);
     let out = env
         .command(&[])
         .env("HC_TERMINAL_ID", "t8k")

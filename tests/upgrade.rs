@@ -31,7 +31,7 @@ const TARGETS: [&str; 4] = [
 
 /// What would move or reveal the user's files, agents or Herdr, or say
 /// where or what to install.
-const CLEARED: [&str; 14] = [
+const CLEARED: [&str; 15] = [
     "XDG_CONFIG_HOME",
     "XDG_DATA_HOME",
     "XDG_CACHE_HOME",
@@ -40,6 +40,7 @@ const CLEARED: [&str; 14] = [
     "XDG_BIN_HOME",
     "CLAUDE_CONFIG_DIR",
     "CODEX_HOME",
+    "PI_CODING_AGENT_DIR",
     "HERDR_APP_HOME",
     "HERDR_APP_BIN",
     "HC_TERMINAL_ID",
