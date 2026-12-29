@@ -36,7 +36,7 @@ fn env() -> Env {
     env
 }
 
-/// `loops` as the job's shell runs it for the session `session`, with
+/// `dogear` as the job's shell runs it for the session `session`, with
 /// the daemon's terminal.
 fn job_as(env: &Env, session: &str, args: &[&str]) -> Output {
     env.job_command(JOB, DAEMON, &env.work())
@@ -46,7 +46,7 @@ fn job_as(env: &Env, session: &str, args: &[&str]) -> Output {
         .unwrap()
 }
 
-/// `loops` as the job's shell runs it.
+/// `dogear` as the job's shell runs it.
 fn job(env: &Env, args: &[&str]) -> Output {
     job_as(env, J, args)
 }
@@ -54,8 +54,8 @@ fn job(env: &Env, args: &[&str]) -> Output {
 /// stdout of `job`, which must succeed and say nothing else.
 fn job_ok(env: &Env, args: &[&str]) -> String {
     let out = job(env, args);
-    assert!(out.status.success(), "loops {args:?} failed");
-    assert_eq!(String::from_utf8_lossy(&out.stderr), "", "loops {args:?}");
+    assert!(out.status.success(), "dogear {args:?} failed");
+    assert_eq!(String::from_utf8_lossy(&out.stderr), "", "dogear {args:?}");
     String::from_utf8(out.stdout).unwrap()
 }
 

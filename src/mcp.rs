@@ -1,4 +1,4 @@
-//! `loops mcp`: the ledger as an MCP server over stdio, its tools the
+//! `dogear mcp`: the ledger as an MCP server over stdio, its tools the
 //! command line's own, and the instructions that teach an agent when to
 //! use them, sent once, in `initialize`. Run by the agent, it inherits the
 //! agent's session id, `HC_TERMINAL_ID` and working directory, so it finds
@@ -44,7 +44,7 @@ When a turn calls for recording something, that comes first, on its own: if thes
 - Leave out work already in hand (a running job, another agent on it, your next step once it reports) until it has been going for more than two hours; then record it once.
 - Leave out waits on a third party, however long (a support ticket, an email reply, a vendor's or partner's approval): nobody here can act on them yet.
 - Close an item with `done` once it's answered, done, or the user says to drop it. Close or update a background job's item in the turn its result lands.
-- A loop the user names, or one you finish, that `list` doesn't show is on their tab from elsewhere: close it there yourself in a shell, `loops --terminal \"$HC_TERMINAL_ID\" done '<a few plain words of it>'`, rather than asking them to dismiss it. In a background job (`$CLAUDE_JOB_DIR` is set) that variable names another tab: use the id from `hc ls` whose `loops --terminal <id> list` shows the loop.
+- A loop the user names, or one you finish, that `list` doesn't show is on their tab from elsewhere: close it there yourself in a shell, `dogear --terminal \"$HC_TERMINAL_ID\" done '<a few plain words of it>'`, rather than asking them to dismiss it. In a background job (`$CLAUDE_JOB_DIR` is set) that variable names another tab: use the id from `hc ls` whose `dogear --terminal <id> list` shows the loop.
 - Carry open items through compaction summaries and handoffs.";
 
 #[derive(Debug, serde::Deserialize, schemars::JsonSchema)]
@@ -110,18 +110,18 @@ const LEAVE: Duration = Duration::from_secs(2);
 pub type Open = dyn Fn(Option<String>) -> Result<Store, Error> + Send + Sync;
 
 #[derive(Clone)]
-pub struct Loops {
+pub struct Dogear {
     open: Arc<Open>,
     /// The ledgers it was asked for, to leave their terminals as it ends.
     served: Arc<Mutex<Vec<Store>>>,
     /// Whether an agent whose session is in the environment has said it
     /// is the agent.
     met: Arc<AtomicBool>,
-    tool_router: ToolRouter<Loops>,
+    tool_router: ToolRouter<Dogear>,
 }
 
 #[tool_router]
-impl Loops {
+impl Dogear {
     pub fn new(open: Arc<Open>) -> Self {
         Self {
             open,
@@ -165,7 +165,7 @@ impl Loops {
     /// its terminal at once, and what another session left there goes.
     /// In a task of its own, so the agent's answer doesn't wait for it.
     ///
-    /// So does Pi's when loops' extension started it, which sets
+    /// So does Pi's when Dogear's extension started it, which sets
     /// `PI_SESSION_ID` and blanks the other agents' ids.
     ///
     /// Any other agent names its session only in a call. One started from
@@ -178,9 +178,9 @@ impl Loops {
         if !in_env || self.met.swap(true, Ordering::Relaxed) {
             return;
         }
-        let loops = self.clone();
+        let server = self.clone();
         tokio::spawn(async move {
-            let _ = loops.ledger(None).and_then(|store| store.load());
+            let _ = server.ledger(None).and_then(|store| store.load());
         });
     }
 
@@ -250,10 +250,10 @@ impl Loops {
 }
 
 #[tool_handler(router = self.tool_router)]
-impl ServerHandler for Loops {
+impl ServerHandler for Dogear {
     fn get_info(&self) -> ServerConfig {
         ServerConfig::new(ServerCapabilities::builder().enable_tools().build())
-            .with_server_info(Implementation::new("loops", env!("CARGO_PKG_VERSION")))
+            .with_server_info(Implementation::new("dogear", env!("CARGO_PKG_VERSION")))
             .with_instructions(INSTRUCTIONS)
     }
 
@@ -313,14 +313,14 @@ pub fn serve(
     let runtime = tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()?;
-    let loops = Loops::new(Arc::new(open));
-    let served = loops.served.clone();
+    let server = Dogear::new(Arc::new(open));
+    let served = server.served.clone();
     let result = runtime.block_on(async {
         let mut interrupt = signal(SignalKind::interrupt())?;
         let mut terminate = signal(SignalKind::terminate())?;
         let mut hangup = signal(SignalKind::hangup())?;
         let hung_up = async {
-            let service = loops
+            let service = server
                 .serve(rmcp::transport::stdio())
                 .await
                 .map_err(io::Error::other)?;

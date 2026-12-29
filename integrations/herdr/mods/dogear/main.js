@@ -1,5 +1,5 @@
-// Loops for Herdr, on any layout, stock main included, with no layout of its
-// own: a "<n> loops" button for the focused session's open loops; nothing at
+// Dogear for Herdr, on any layout, stock main included, with no layout of its
+// own: a "<n> dogears" button for the focused session's open loops; nothing at
 // all at none. On a layout with Herdr's tab strip (sheet-tabs, as main has),
 // it sits at the strip's right, just left of Files and Changes, drawn as they
 // are: an icon and its words, muted, lit under the pointer, selected while the
@@ -17,10 +17,10 @@
 // a row closes the list and pastes that loop into the terminal's prompt,
 // without sending it; ⌘⌫ (Ctrl+Backspace elsewhere) dismisses the selected
 // loop, as × does, and the list stays open until none are left. Esc or a
-// click outside closes it. `loops.toggle` opens or closes it too, for a key
+// click outside closes it. `dogear.toggle` opens or closes it too, for a key
 // binding in keys.json.
 //
-// It starts once per layout, from the palette's "Loops" (mod.open), and comes
+// It starts once per layout, from the palette's "Dogear" (mod.open), and comes
 // back with that layout and on each start. One mod, four copies: what
 // mod.open opens, which opens the kept window and goes; the kept window,
 // empty and 0 by 0, which places the button and opens the list; the button;
@@ -35,7 +35,7 @@ import { v_flex, h_flex, InputState, Input, ScrollHandle } from "gpui-base";
 import { terminals, agents, panes, spaces, focused, theme, hc, run, props, settings, checking, layout, shared, window, openOverlay, closeOverlay, nextCommand } from "herdr";
 import { resolveCurrentTerminal, partitionLoops, formatAge, ageStage, tabLead, tabLabel, buttonInStrip, BUTTON_ROOM } from "./logic.js";
 
-const MOD = "loops";
+const MOD = "dogear";
 // The window that places the button: kept, so it comes back on each start
 // (and when its layout shows again), with no frame and nothing to see.
 const KEEPER = { mod: MOD, kind: "window", key: MOD, keep: true, frame: "none", props: { kept: true } };
@@ -74,8 +74,8 @@ let dismissed = 0;
 function loopsDigest(allTerminals) {
   let out = "";
   for (const t of allTerminals) {
-    if (t.state === "live" && t.labels?.["herdr.loops"]) {
-      out += `${t.address}:${t.labels["herdr.loops"]}|`;
+    if (t.state === "live" && t.labels?.["herdr.dogear"]) {
+      out += `${t.address}:${t.labels["herdr.dogear"]}|`;
     }
   }
   return out;
@@ -92,7 +92,7 @@ function zoom() {
   return Number(settings()?.zoom) || 1;
 }
 
-const plural = (n) => `${n} ${n === 1 ? "loop" : "loops"}`;
+const plural = (n) => `${n} ${n === 1 ? "dogear" : "dogears"}`;
 
 // A text's key among the measured, medium where it is set in medium weight.
 const measureKey = (text, medium) => `${medium ? "m" : "n"}:${text}`;
@@ -152,7 +152,7 @@ function screen() {
   }
 }
 
-export default class LoopsButton extends View {
+export default class DogearButton extends View {
   init(_props, cx) {
     this.hoveredKey = null;
     // The kept window's state: the button and list it opened, where it put
@@ -170,7 +170,7 @@ export default class LoopsButton extends View {
     this.pressOpen = false;
     // The button's and the list's: the kept window that opened them.
     this.from = null;
-    try { this.firstSeen = JSON.parse(localStorage.getItem("loops.firstSeen") ?? "{}"); } catch { this.firstSeen = {}; }
+    try { this.firstSeen = JSON.parse(localStorage.getItem("dogear.firstSeen") ?? "{}"); } catch { this.firstSeen = {}; }
     if (!this.firstSeen || typeof this.firstSeen !== "object" || Array.isArray(this.firstSeen)) this.firstSeen = {};
     this.lastDigest = loopsDigest(terminals());
     this.lastDismissed = dismissed;
@@ -225,7 +225,7 @@ export default class LoopsButton extends View {
     } else {
       this.name = String(++named);
       keepers.set(this.name, this);
-      // `loops.toggle` (a key binding, or `herdr-app do loops.toggle`) opens or closes the list.
+      // `dogear.toggle` (a key binding, or `herdr-app do dogear.toggle`) opens or closes the list.
       cx.spawn(async (loopCx) => {
         for (;;) {
           const command = await nextCommand();
@@ -448,7 +448,7 @@ export default class LoopsButton extends View {
     if (typeof existing === "number" && existing > 0) return existing;
     this.firstSeen[key] = nowMs;
     if (!checking()) {
-      try { localStorage.setItem("loops.firstSeen", JSON.stringify(this.firstSeen)); } catch {}
+      try { localStorage.setItem("dogear.firstSeen", JSON.stringify(this.firstSeen)); } catch {}
     }
     return nowMs;
   }
@@ -522,7 +522,7 @@ export default class LoopsButton extends View {
     if (next.length === 0 && (props() ?? {}).popup) this.from?.closeList();
     if (checking()) return;
     const serialized = next.map((e) => (e.at ? { t: e.text, at: e.at } : { t: e.text }));
-    const arg = serialized.length ? `herdr.loops=${JSON.stringify(serialized)}` : "herdr.loops=";
+    const arg = serialized.length ? `herdr.dogear=${JSON.stringify(serialized)}` : "herdr.dogear=";
     cx.spawn(async (innerCx) => {
       try {
         await hc(["label", address, arg]);
@@ -573,7 +573,7 @@ export default class LoopsButton extends View {
       .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
       .child(
         h_flex()
-          .id("loops-button")
+          .id("dogear-button")
           .h(BUTTON.height)
           .px(BUTTON.pad)
           .gap(BUTTON.gap)
@@ -594,7 +594,7 @@ export default class LoopsButton extends View {
             this.pressOpen = false;
             if (!open) keeper?.openList();
           })
-          .child(svg("mods/loops/loops.svg").size(BUTTON.icon))
+          .child(svg("mods/dogear/dogear.svg").size(BUTTON.icon))
           .child(compact ? String(n) : plural(n))
       );
   }
@@ -636,7 +636,7 @@ export default class LoopsButton extends View {
         })
         .on_click((_e, cx) => this.paste(cx, item))
         .tooltip(`${ageText} · ${item.text}`)
-        .child(svg(`mods/loops/arc-${item.stage}.svg`).size(12).flex_none().text_color(arcColor))
+        .child(svg(`mods/dogear/arc-${item.stage}.svg`).size(12).flex_none().text_color(arcColor))
         .child(div().flex_1().min_w(0).truncate().text_color(on || isHovered ? t.foreground : t.muted).child(item.text))
         .when(!isHovered, (row) =>
           row.child(div().w(26).flex_none().text_right().text_size(11.5).text_color(item.stage >= 3 ? arcColor : t.dim).child(ageText))
@@ -647,7 +647,7 @@ export default class LoopsButton extends View {
     });
     const empty = current.length === 0 ? "No open loops in this session" : `Nothing matches "${this.query.trim()}".`;
     return v_flex()
-      .id("loops")
+      .id("dogear")
       .when(Boolean(this.handle), (el) => el.track_focus(this.handle))
       .w_full()
       .min_h(0)
@@ -692,7 +692,7 @@ export default class LoopsButton extends View {
       .child(
         rows.length
           ? v_flex()
-              .id("loops-rows")
+              .id("dogear-rows")
               .when(rows.length > LIST.shown, (el) => el.h(LIST.shown * LIST.row).overflow_y_scrollbar().when(Boolean(this.scroll), (s) => s.track_scroll(this.scroll)))
               .children(rows)
           : div().px(16).py(14).text_size(13).text_color(t.dim).child(empty)

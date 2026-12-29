@@ -1,4 +1,4 @@
-//! `loops herdr install` and `loops herdr uninstall`, run with their own
+//! `dogear herdr install` and `dogear herdr uninstall`, run with their own
 //! home, a mock `herdr-app` that logs its calls, and a mock `hc` that
 //! fails, so nothing of the user's Herdr or ledgers is read or written.
 
@@ -9,7 +9,10 @@ use std::process::{Command, Output};
 use tempfile::TempDir;
 
 /// The mod in this checkout.
-const SOURCE: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/integrations/herdr/mods/loops");
+const SOURCE: &str = concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/integrations/herdr/mods/dogear"
+);
 
 const XDG: [&str; 5] = [
     "XDG_CONFIG_HOME",
@@ -86,12 +89,12 @@ impl Env {
     }
 
     fn mod_dir(&self) -> PathBuf {
-        self.herdr_home().join("mods/loops")
+        self.herdr_home().join("mods/dogear")
     }
 
-    /// `loops herdr <args>`, checking with the mock `herdr-app`.
+    /// `dogear herdr <args>`, checking with the mock `herdr-app`.
     fn command(&self, args: &[&str]) -> Command {
-        let mut cmd = Command::new(env!("CARGO_BIN_EXE_loops"));
+        let mut cmd = Command::new(env!("CARGO_BIN_EXE_dogear"));
         cmd.arg("herdr")
             .args(args)
             .current_dir(self.dir.path())
@@ -100,7 +103,7 @@ impl Env {
             .env("HC_BIN", self.path("hc"))
             .env_remove("HERDR_APP_HOME")
             .env_remove("HC_TERMINAL_ID");
-        for var in XDG.iter().chain(&loops::store::SESSION_VARS) {
+        for var in XDG.iter().chain(&dogear::store::SESSION_VARS) {
             cmd.env_remove(var);
         }
         cmd
@@ -114,7 +117,7 @@ impl Env {
         let out = self.run(args);
         assert!(
             out.status.success(),
-            "loops herdr {args:?} failed: {}",
+            "dogear herdr {args:?} failed: {}",
             String::from_utf8_lossy(&out.stderr)
         );
         String::from_utf8(out.stdout).unwrap()
@@ -161,7 +164,7 @@ fn stderr(out: &Output) -> String {
 
 #[test]
 fn the_built_in_files_are_the_mod_s_runtime_files() {
-    let mut built_in: Vec<String> = loops::herdr::FILES
+    let mut built_in: Vec<String> = dogear::herdr::FILES
         .iter()
         .map(|(name, _)| name.to_string())
         .collect();
@@ -180,14 +183,14 @@ fn install_copies_the_mod_and_checks_it() {
         ["mods"],
         "wrote more than the mod"
     );
-    assert_eq!(names(&env.herdr_home().join("mods")), ["loops"]);
+    assert_eq!(names(&env.herdr_home().join("mods")), ["dogear"]);
     assert_eq!(
         env.calls("herdr-app"),
         [format!("check {}", env.mod_dir().display())]
     );
     assert!(out.contains(&env.mod_dir().display().to_string()), "{out}");
     assert!(
-        out.contains(r#"herdr-app do mod.open '{"name":"loops"}'"#),
+        out.contains(r#"herdr-app do mod.open '{"name":"dogear"}'"#),
         "{out}"
     );
     assert!(
@@ -213,11 +216,11 @@ fn install_goes_to_herdr_app_home() {
         .output()
         .unwrap();
     assert!(out.status.success(), "{}", stderr(&out));
-    assert_installed(&home.join("mods/loops"));
+    assert_installed(&home.join("mods/dogear"));
     assert!(!env.herdr_home().exists());
     assert_eq!(
         env.calls("herdr-app"),
-        [format!("check {}", home.join("mods/loops").display())]
+        [format!("check {}", home.join("mods/dogear").display())]
     );
 }
 
@@ -380,7 +383,7 @@ fn uninstall_goes_to_herdr_app_home() {
     };
     install(&["install"]);
     install(&["uninstall"]);
-    assert!(!home.join("mods/loops").exists());
+    assert!(!home.join("mods/dogear").exists());
 }
 
 #[test]
@@ -432,7 +435,7 @@ fn a_bad_herdr_command_prints_usage() {
     ] {
         let out = env.run(args);
         assert_eq!(out.status.code(), Some(2), "{args:?}");
-        assert!(stderr(&out).starts_with("Usage: loops"), "{args:?}");
+        assert!(stderr(&out).starts_with("Usage: dogear"), "{args:?}");
         assert!(stderr(&out).contains("herdr install"), "{args:?}");
     }
     assert!(!env.herdr_home().exists());

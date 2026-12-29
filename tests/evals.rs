@@ -69,7 +69,7 @@ fn every_case_is_complete_and_named_for_its_folder() {
 }
 
 #[test]
-fn count_graders_name_a_loops_tool_and_state_their_minimum() {
+fn count_graders_name_a_dogear_tool_and_state_their_minimum() {
     for case in cases() {
         let prompt = fs::read_to_string(case.join("prompt.md")).unwrap();
         let allowed = fields(&prompt);
@@ -99,7 +99,7 @@ fn count_graders_name_a_loops_tool_and_state_their_minimum() {
                     );
                     continue;
                 }
-                let name = tool.strip_prefix("mcp__plugin_loops_loops__");
+                let name = tool.strip_prefix("mcp__plugin_dogear_dogear__");
                 assert!(
                     name.is_some_and(|n| TOOLS.contains(&n)),
                     "{}: unknown tool {tool}",

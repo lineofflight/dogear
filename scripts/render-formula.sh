@@ -1,5 +1,5 @@
 #!/bin/sh
-# Render the Homebrew formula for a release from packaging/homebrew/loops.rb
+# Render the Homebrew formula for a release from packaging/homebrew/dogear.rb
 # to stdout, with the checksums of its four tarballs.
 #
 # Usage: scripts/render-formula.sh <tag> <SHA256SUMS>
@@ -22,7 +22,7 @@ esac
 
 # The checksum of a target's tarball, in either of sha256sum's formats.
 sum() {
-  file=loops-$tag-$1.tar.gz
+  file=dogear-$tag-$1.tar.gz
   s=$(awk -v f="$file" '$2 == f || $2 == "*" f { print $1; exit }' "$sums")
   case $s in
     "" | *[!0-9a-f]*) fail "no checksum for $file in $sums" ;;
@@ -44,4 +44,4 @@ sed \
   -e "s/@SHA256_X86_64_APPLE_DARWIN@/$mac_intel/" \
   -e "s/@SHA256_AARCH64_UNKNOWN_LINUX_MUSL@/$linux_arm/" \
   -e "s/@SHA256_X86_64_UNKNOWN_LINUX_MUSL@/$linux_intel/" \
-  "$root/packaging/homebrew/loops.rb"
+  "$root/packaging/homebrew/dogear.rb"

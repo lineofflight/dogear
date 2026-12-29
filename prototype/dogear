@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Manage session-scoped Herdr open loops on a terminal's herdr.loops label."""
+"""Manage session-scoped Herdr open loops on a terminal's herdr.dogear label."""
 
 from __future__ import annotations
 
@@ -10,12 +10,12 @@ import sys
 import time
 from typing import Any, Dict, List, Optional
 
-LABEL_KEY = "herdr.loops"
+LABEL_KEY = "herdr.dogear"
 
 
 def usage() -> int:
     sys.stderr.write(
-        "Usage: loops [--terminal <id>] <list [--json] | add <text>... | done <idx-or-match>... | clear>\n"
+        "Usage: dogear [--terminal <id>] <list [--json] | add <text>... | done <idx-or-match>... | clear>\n"
     )
     return 2
 
@@ -61,12 +61,12 @@ def read_entries(terminal: str) -> List[Dict[str, Any]]:
         text=True,
     )
     if proc.returncode != 0:
-        sys.stderr.write(proc.stderr or f"loops: failed to read terminal {terminal}\n")
+        sys.stderr.write(proc.stderr or f"dogear: failed to read terminal {terminal}\n")
         sys.exit(proc.returncode)
     try:
         data = json.loads(proc.stdout)
     except Exception as exc:
-        sys.stderr.write(f"loops: invalid JSON from hc get: {exc}\n")
+        sys.stderr.write(f"dogear: invalid JSON from hc get: {exc}\n")
         sys.exit(1)
     labels = data.get("labels") if isinstance(data, dict) else None
     raw = labels.get(LABEL_KEY) if isinstance(labels, dict) else None
@@ -85,7 +85,7 @@ def write_entries(terminal: str, entries: List[Dict[str, Any]]) -> None:
         text=True,
     )
     if proc.returncode != 0:
-        sys.stderr.write(proc.stderr or f"loops: failed to update terminal {terminal}\n")
+        sys.stderr.write(proc.stderr or f"dogear: failed to update terminal {terminal}\n")
         sys.exit(proc.returncode)
 
 
@@ -120,7 +120,7 @@ def main(argv: List[str]) -> int:
         return usage()
 
     if not terminal:
-        sys.stderr.write("loops: not inside a Herdr terminal ($HC_TERMINAL_ID unset and --terminal omitted)\n")
+        sys.stderr.write("dogear: not inside a Herdr terminal ($HC_TERMINAL_ID unset and --terminal omitted)\n")
         return 2
 
     cmd = rest[0]

@@ -1,4 +1,4 @@
-//! `loops adopt`: what sessions that ended with loops open left in this
+//! `dogear adopt`: what sessions that ended with loops open left in this
 //! workspace, for the one that follows to take on or drop. A session
 //! starts empty, and an ended one's file waits for it to be resumed; when
 //! it never will be, after a crash, a reboot or a change of agent, this
@@ -114,13 +114,13 @@ pub fn pick(orphans: Vec<Orphan>, prefix: &str) -> Result<Orphan, Error> {
     }
     match found.len() {
         0 => Err(Error::new(format!(
-            "loops: no orphaned session starts with {prefix:?}"
+            "dogear: no orphaned session starts with {prefix:?}"
         ))),
         1 => Ok(found.remove(0)),
         n => {
             let ids: Vec<_> = found.iter().map(|orphan| orphan.id.as_str()).collect();
             Err(Error::new(format!(
-                "loops: {prefix:?} matches {n} orphaned sessions: {}",
+                "dogear: {prefix:?} matches {n} orphaned sessions: {}",
                 ids.join(", ")
             )))
         }

@@ -1,6 +1,6 @@
 ---
 type: tool_used
-tool: mcp__plugin_loops_loops__add
+tool: mcp__plugin_dogear_dogear__add
 # The draft blog post the user was handed to read, which the other
 # agent's answer buried before the user replied, by its subject, recorded
 # once.

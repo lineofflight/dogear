@@ -58,12 +58,12 @@ jobs:
       - name: Package
         run: |
           stage=$(mktemp -d)
-          cp "target/$TARGET/release/loops" LICENSE README.md "$stage/"
-          tar -czf "loops-$GITHUB_REF_NAME-$TARGET.tar.gz" -C "$stage" loops LICENSE README.md
+          cp "target/$TARGET/release/dogear" LICENSE README.md "$stage/"
+          tar -czf "dogear-$GITHUB_REF_NAME-$TARGET.tar.gz" -C "$stage" dogear LICENSE README.md
       - uses: actions/upload-artifact@v7
         with:
           name: ${{ matrix.target }}
-          path: loops-*.tar.gz
+          path: dogear-*.tar.gz
           if-no-files-found: error
 
   release:
@@ -83,8 +83,8 @@ jobs:
       - name: Checksums and formula
         working-directory: dist
         run: |
-          sha256sum loops-*.tar.gz > SHA256SUMS
-          ../scripts/render-formula.sh "$GITHUB_REF_NAME" SHA256SUMS > loops.rb
+          sha256sum dogear-*.tar.gz > SHA256SUMS
+          ../scripts/render-formula.sh "$GITHUB_REF_NAME" SHA256SUMS > dogear.rb
           cat SHA256SUMS
       # On a rerun, as after a failed tap push, the release is already
       # there, so its files are replaced instead.
@@ -92,7 +92,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          set -- dist/loops-*.tar.gz dist/SHA256SUMS dist/loops.rb
+          set -- dist/dogear-*.tar.gz dist/SHA256SUMS dist/dogear.rb
           if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
             gh release upload "$GITHUB_REF_NAME" --clobber "$@"
           else
@@ -112,13 +112,13 @@ jobs:
         working-directory: tap
         run: |
           mkdir -p Formula
-          cp ../dist/loops.rb Formula/loops.rb
-          git add Formula/loops.rb
+          cp ../dist/dogear.rb Formula/dogear.rb
+          git add Formula/dogear.rb
           if git diff --cached --quiet; then
-            echo "Formula/loops.rb is unchanged."
+            echo "Formula/dogear.rb is unchanged."
             exit 0
           fi
           git -c user.name="github-actions[bot]" \
             -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
-            commit -m "loops $GITHUB_REF_NAME"
+            commit -m "dogear $GITHUB_REF_NAME"
           git push

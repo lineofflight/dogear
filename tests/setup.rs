@@ -1,9 +1,9 @@
-//! `loops setup`, and `loops setup --refresh`, run with its own home, no `XDG_*` variables, and mock
+//! `dogear setup`, and `dogear setup --refresh`, run with its own home, no `XDG_*` variables, and mock
 //! agent CLIs on PATH that keep what they're told in that home, the way
 //! the real ones do theirs, so nothing of the user's agents, Herdr or
 //! ledgers is read or written.
 
-use loops::setup::{AGY_FILES, CODEX_TABLE, PI_EXTENSION};
+use dogear::setup::{AGY_FILES, CODEX_TABLE, PI_EXTENSION};
 use std::collections::BTreeMap;
 use std::fs;
 use std::os::unix::fs::PermissionsExt;
@@ -18,7 +18,10 @@ const AGY_SOURCE: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/integrations/agy"
 const PI_SOURCE: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/integrations/pi");
 
 /// The Herdr mod in this checkout.
-const MOD_SOURCE: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/integrations/herdr/mods/loops");
+const MOD_SOURCE: &str = concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/integrations/herdr/mods/dogear"
+);
 
 const XDG: [&str; 6] = [
     "XDG_CONFIG_HOME",
@@ -29,7 +32,7 @@ const XDG: [&str; 6] = [
     "XDG_BIN_HOME",
 ];
 
-/// Where the agents keep their config, which `loops setup` must not
+/// Where the agents keep their config, which `dogear setup` must not
 /// take from the user's environment.
 const AGENT_HOMES: [&str; 5] = [
     "CLAUDE_CONFIG_DIR",
@@ -42,16 +45,16 @@ const AGENT_HOMES: [&str; 5] = [
 /// `claude mcp add`, refusing a name its user config has, as the real
 /// one does.
 const CLAUDE: &str = r#"
-if [ "$*" != "mcp add --scope user loops -- loops mcp" ]; then
+if [ "$*" != "mcp add --scope user dogear -- dogear mcp" ]; then
   echo "unexpected: $*" >&2
   exit 2
 fi
 if [ -e "$HOME/.claude.json" ]; then
-  echo "MCP server loops already exists in user config" >&2
+  echo "MCP server dogear already exists in user config" >&2
   exit 1
 fi
-echo '{"mcpServers":{"loops":{"command":"loops","args":["mcp"]}}}' >"$HOME/.claude.json"
-echo "Added stdio MCP server loops with command: loops mcp to user config"
+echo '{"mcpServers":{"dogear":{"command":"dogear","args":["mcp"]}}}' >"$HOME/.claude.json"
+echo "Added stdio MCP server dogear with command: dogear mcp to user config"
 "#;
 
 /// `codex mcp list --json`, reading the config as Codex does, enough to
@@ -68,8 +71,8 @@ if grep -q '^mcp_servers = {' "$config" 2>/dev/null &&
   echo "Caused by: cannot extend value of type inline table with a dotted key" >&2
   exit 1
 fi
-if grep -qx '\[mcp_servers\.loops\]' "$config" 2>/dev/null; then
-  echo '[{"name":"loops","enabled":true}]'
+if grep -qx '\[mcp_servers\.dogear\]' "$config" 2>/dev/null; then
+  echo '[{"name":"dogear","enabled":true}]'
 else
   echo '[]'
 fi
@@ -108,10 +111,10 @@ case "$1 $2" in
     echo "Enabled MCP server \"$3\""
     ;;
   "plugin list")
-    if [ -d "$plugins/loops" ]; then
+    if [ -d "$plugins/dogear" ]; then
       enabled=false
-      [ ! -e "$plugins/.loops-enabled" ] || enabled=true
-      printf '[{"name":"loops","enabled":%s,"version":"0.1.0","path":"%s"}]\n' "$enabled" "$plugins/loops"
+      [ ! -e "$plugins/.dogear-enabled" ] || enabled=true
+      printf '[{"name":"dogear","enabled":%s,"version":"0.1.0","path":"%s"}]\n' "$enabled" "$plugins/dogear"
     else
       echo '[]'
     fi
@@ -119,14 +122,14 @@ case "$1 $2" in
   "plugin install")
     [ -f "$3/plugin.json" ] || { echo "Error: no plugin.json in $3" >&2; exit 1; }
     mkdir -p "$plugins"
-    rm -rf "$plugins/loops"
-    cp -R "$3" "$plugins/loops"
-    touch "$plugins/.loops-enabled"
-    echo "  [ok]    loops"
+    rm -rf "$plugins/dogear"
+    cp -R "$3" "$plugins/dogear"
+    touch "$plugins/.dogear-enabled"
+    echo "  [ok]    dogear"
     ;;
   "plugin enable")
     [ -d "$plugins/$3" ] || { echo "Error: plugin \"$3\" not found or invalid" >&2; exit 1; }
-    touch "$plugins/.loops-enabled"
+    touch "$plugins/.dogear-enabled"
     ;;
   *)
     echo "unexpected: $*" >&2
@@ -207,7 +210,7 @@ impl Env {
     }
 
     fn agy_plugin(&self) -> PathBuf {
-        self.home().join(".gemini/config/plugins/loops")
+        self.home().join(".gemini/config/plugins/dogear")
     }
 
     fn agy_servers(&self) -> PathBuf {
@@ -222,17 +225,17 @@ impl Env {
         for (name, text) in [
             ("plugin.json", "{\"version\":\"0.0.1\"}"),
             ("mcp_config.json", "{\"mcpServers\":{}}"),
-            ("rules/AGENTS.md", "read the loops_loops server's\n"),
+            ("rules/AGENTS.md", "read the dogear_dogear server's\n"),
         ] {
             fs::write(env.agy_plugin().join(name), text).unwrap();
         }
-        fs::write(env.agy_plugin().with_file_name(".loops-enabled"), "").unwrap();
+        fs::write(env.agy_plugin().with_file_name(".dogear-enabled"), "").unwrap();
         fs::write(env.agy_servers(), servers).unwrap();
         env
     }
 
     fn pi_extension(&self) -> PathBuf {
-        self.home().join(".pi/agent/extensions/loops.ts")
+        self.home().join(".pi/agent/extensions/dogear.ts")
     }
 
     fn herdr_home(&self) -> PathBuf {
@@ -240,13 +243,13 @@ impl Env {
     }
 
     fn mod_dir(&self) -> PathBuf {
-        self.herdr_home().join("mods/loops")
+        self.herdr_home().join("mods/dogear")
     }
 
-    /// `loops setup <args>`, with only the mocks and the system's tools
+    /// `dogear setup <args>`, with only the mocks and the system's tools
     /// on PATH.
     fn command(&self, args: &[&str]) -> Command {
-        let mut cmd = Command::new(env!("CARGO_BIN_EXE_loops"));
+        let mut cmd = Command::new(env!("CARGO_BIN_EXE_dogear"));
         cmd.arg("setup")
             .args(args)
             .current_dir(self.dir.path())
@@ -261,7 +264,7 @@ impl Env {
         for var in XDG
             .iter()
             .chain(&AGENT_HOMES)
-            .chain(&loops::store::SESSION_VARS)
+            .chain(&dogear::store::SESSION_VARS)
         {
             cmd.env_remove(var);
         }
@@ -272,12 +275,12 @@ impl Env {
         self.command(&[]).output().unwrap()
     }
 
-    /// What `loops setup` printed, having succeeded.
+    /// What `dogear setup` printed, having succeeded.
     fn ok(&self) -> String {
         let out = self.run();
         assert!(
             out.status.success(),
-            "loops setup failed: {}{}",
+            "dogear setup failed: {}{}",
             String::from_utf8_lossy(&out.stdout),
             stderr(&out)
         );
@@ -312,10 +315,10 @@ fn snapshot(dir: &Path) -> BTreeMap<PathBuf, Vec<u8>> {
     files
 }
 
-const HERDR_SET_UP: &str = r#"Herdr: set up; open it once on each layout you use: herdr-app do mod.open '{"name":"loops"}'"#;
+const HERDR_SET_UP: &str = r#"Herdr: set up; open it once on each layout you use: herdr-app do mod.open '{"name":"dogear"}'"#;
 
-/// The server as `loops setup` registers it, in the mock's file.
-const AGY_SERVER: &str = "loops enabled loops mcp\n";
+/// The server as `dogear setup` registers it, in the mock's file.
+const AGY_SERVER: &str = "dogear enabled dogear mcp\n";
 
 fn agy_servers(env: &Env) -> String {
     fs::read_to_string(env.agy_servers()).unwrap()
@@ -336,7 +339,7 @@ fn assert_agy_installed(env: &Env) {
 }
 
 fn assert_mod_installed(env: &Env) {
-    for (name, _) in loops::herdr::FILES {
+    for (name, _) in dogear::herdr::FILES {
         assert_eq!(
             fs::read(env.mod_dir().join(name)).unwrap(),
             fs::read(Path::new(MOD_SOURCE).join(name)).unwrap(),
@@ -369,7 +372,7 @@ fn the_built_in_plugin_files_are_the_plugin_s_files() {
 
 /// The checkout's extension, and nothing else in the folder.
 fn assert_pi_installed(env: &Env) {
-    let on_disk = fs::read(Path::new(PI_SOURCE).join("loops.ts")).unwrap();
+    let on_disk = fs::read(Path::new(PI_SOURCE).join("dogear.ts")).unwrap();
     let extensions = env.pi_extension().parent().unwrap().to_path_buf();
     assert_eq!(
         snapshot(&extensions),
@@ -379,10 +382,10 @@ fn assert_pi_installed(env: &Env) {
 
 #[test]
 fn the_built_in_pi_extension_is_the_checkout_s() {
-    let on_disk = fs::read_to_string(Path::new(PI_SOURCE).join("loops.ts")).unwrap();
+    let on_disk = fs::read_to_string(Path::new(PI_SOURCE).join("dogear.ts")).unwrap();
     assert_eq!(PI_EXTENSION, on_disk);
     // Pi's session wins only if every other agent's id is blanked.
-    for var in loops::store::SESSION_VARS {
+    for var in dogear::store::SESSION_VARS {
         let value = if var == "PI_SESSION_ID" { "id" } else { "\"\"" };
         assert!(on_disk.contains(&format!("{var}: {value}")), "{var}");
     }
@@ -410,7 +413,7 @@ fn sets_up_each_agent_found_and_herdr() {
     );
     assert_eq!(
         env.calls("claude"),
-        ["mcp add --scope user loops -- loops mcp"]
+        ["mcp add --scope user dogear -- dogear mcp"]
     );
     assert_eq!(fs::read_to_string(env.codex_config()).unwrap(), CODEX_TABLE);
     assert_agy_installed(&env);
@@ -418,10 +421,14 @@ fn sets_up_each_agent_found_and_herdr() {
     assert_eq!(agy.len(), 5, "{agy:?}");
     assert_eq!(
         agy[..3],
-        ["plugin list --json", "mcp list", "mcp add loops loops mcp"]
+        [
+            "plugin list --json",
+            "mcp list",
+            "mcp add dogear dogear mcp"
+        ]
     );
     assert!(agy[3].starts_with("plugin install "), "{agy:?}");
-    assert_eq!(agy[4], "plugin enable loops");
+    assert_eq!(agy[4], "plugin enable dogear");
     assert_eq!(agy_servers(&env), AGY_SERVER);
     assert!(
         snapshot(&env.path("tmp")).is_empty(),
@@ -482,9 +489,9 @@ fn codex_keeps_the_rest_of_its_config() {
 }
 
 #[test]
-fn codex_leaves_a_loops_server_it_has_alone() {
+fn codex_leaves_a_dogear_server_it_has_alone() {
     let env = Env::with(&["codex"]);
-    let config = "[mcp_servers.loops]\ncommand = \"/opt/loops\"\nargs = [\"mcp\"]\n\n[mcp_servers.loops.tools.clear]\napproval_mode = \"prompt\"\n";
+    let config = "[mcp_servers.dogear]\ncommand = \"/opt/dogear\"\nargs = [\"mcp\"]\n\n[mcp_servers.dogear.tools.clear]\napproval_mode = \"prompt\"\n";
     fs::create_dir_all(env.codex_config().parent().unwrap()).unwrap();
     fs::write(env.codex_config(), config).unwrap();
     assert!(env.ok().contains("Codex: already set up\n"));
@@ -549,7 +556,7 @@ fn a_target_that_fails_leaves_the_rest_set_up() {
     assert_eq!(out.status.code(), Some(1));
     assert_eq!(
         stderr(&out),
-        "Claude Code: failed: claude mcp add --scope user loops -- loops mcp failed: Error: config is locked\n"
+        "Claude Code: failed: claude mcp add --scope user dogear -- dogear mcp failed: Error: config is locked\n"
     );
     assert_eq!(
         String::from_utf8_lossy(&out.stdout),
@@ -581,20 +588,20 @@ fn antigravity_updates_a_plugin_from_another_version() {
 fn antigravity_enables_a_disabled_plugin_without_reinstalling_it() {
     let env = Env::with(&["agy"]);
     env.ok();
-    fs::remove_file(env.agy_plugin().with_file_name(".loops-enabled")).unwrap();
+    fs::remove_file(env.agy_plugin().with_file_name(".dogear-enabled")).unwrap();
     assert!(env.ok().contains("Antigravity: set up\n"));
     let agy = env.calls("agy");
     assert_eq!(
         agy[5..],
-        ["plugin list --json", "mcp list", "plugin enable loops"]
+        ["plugin list --json", "mcp list", "plugin enable dogear"]
     );
 }
 
 #[test]
-fn antigravity_leaves_a_loops_server_it_has_alone() {
+fn antigravity_leaves_a_dogear_server_it_has_alone() {
     let env = Env::with(&["agy"]);
     env.ok();
-    let custom = "loops enabled /opt/loops mcp\n";
+    let custom = "dogear enabled /opt/dogear mcp\n";
     fs::write(env.agy_servers(), custom).unwrap();
     assert!(env.ok().contains("Antigravity: already set up\n"));
     refresh(&env);
@@ -605,20 +612,20 @@ fn antigravity_leaves_a_loops_server_it_has_alone() {
 fn antigravity_enables_a_disabled_server_as_it_is() {
     let env = Env::with(&["agy"]);
     env.ok();
-    fs::write(env.agy_servers(), "loops disabled /opt/loops mcp\n").unwrap();
+    fs::write(env.agy_servers(), "dogear disabled /opt/dogear mcp\n").unwrap();
     let called = env.calls("agy").len();
     assert!(env.ok().contains("Antigravity: set up\n"));
-    assert_eq!(agy_servers(&env), "loops enabled /opt/loops mcp\n");
+    assert_eq!(agy_servers(&env), "dogear enabled /opt/dogear mcp\n");
     assert_eq!(
         env.calls("agy")[called..],
-        ["plugin list --json", "mcp list", "mcp enable loops"]
+        ["plugin list --json", "mcp list", "mcp enable dogear"]
     );
 }
 
 #[test]
 fn antigravity_goes_by_the_server_s_whole_name() {
     let env = Env::with(&["agy"]);
-    let others = "loops_loops disabled\nother enabled loops mcp\n";
+    let others = "dogear_dogear disabled\nother enabled dogear mcp\n";
     fs::create_dir_all(env.agy_servers().parent().unwrap()).unwrap();
     fs::write(env.agy_servers(), others).unwrap();
     assert!(env.ok().contains("Antigravity: set up\n"));
@@ -670,7 +677,7 @@ fn pi_goes_to_pi_coding_agent_dir() {
             .unwrap();
         assert!(out.status.success(), "{}", stderr(&out));
         assert_eq!(
-            fs::read_to_string(home.join("extensions/loops.ts")).unwrap(),
+            fs::read_to_string(home.join("extensions/dogear.ts")).unwrap(),
             PI_EXTENSION
         );
     }
@@ -706,18 +713,18 @@ fn pi_leaves_a_linked_extension_alone() {
 }
 
 #[test]
-fn pi_points_out_a_loops_server_in_mcp_json_and_leaves_it() {
+fn pi_points_out_a_dogear_server_in_mcp_json_and_leaves_it() {
     let env = Env::with(&["pi"]);
     let config = env.home().join(".pi/agent/mcp.json");
     fs::create_dir_all(config.parent().unwrap()).unwrap();
     for (text, noted) in [
-        (r#"{"mcpServers":{"loops":{"command":"loops"}}}"#, true),
+        (r#"{"mcpServers":{"dogear":{"command":"dogear"}}}"#, true),
         (r#"{"mcpServers":{"other":{"command":"x"}}}"#, false),
         ("not JSON", false),
     ] {
         fs::write(&config, text).unwrap();
         let said = env.ok();
-        assert_eq!(said.contains("has a loops server"), noted, "{said}");
+        assert_eq!(said.contains("has a dogear server"), noted, "{said}");
         assert_eq!(fs::read_to_string(&config).unwrap(), text);
         assert_pi_installed(&env);
         refresh(&env);
@@ -766,7 +773,7 @@ fn herdr_reports_a_failed_check() {
     );
 }
 
-/// `loops setup --refresh`, as `loops upgrade` runs it with the new
+/// `dogear setup --refresh`, as `dogear upgrade` runs it with the new
 /// binary, having succeeded without a word.
 fn refresh(env: &Env) {
     let out = env.command(&["--refresh"]).output().unwrap();
@@ -780,7 +787,7 @@ fn refresh(env: &Env) {
 }
 
 #[test]
-fn a_refresh_adds_loops_nowhere() {
+fn a_refresh_adds_dogear_nowhere() {
     let env = Env::with(&["claude", "codex", "agy", "pi", "herdr-app"]);
     fs::create_dir_all(env.herdr_home()).unwrap();
     refresh(&env);
@@ -815,7 +822,7 @@ fn a_refresh_updates_the_installed_mod_plugin_and_extension() {
     assert_eq!(agy.len(), 4, "{agy:?}");
     assert_eq!(agy[..2], ["plugin list --json", "mcp list"]);
     assert!(agy[2].starts_with("plugin install "), "{agy:?}");
-    assert_eq!(agy[3], "plugin enable loops");
+    assert_eq!(agy[3], "plugin enable dogear");
     assert_eq!(
         herdr[before[3].len()..],
         [format!("check {}", env.mod_dir().display())]
@@ -838,7 +845,7 @@ fn a_refresh_leaves_a_removed_pi_extension_off() {
 
 #[test]
 fn a_refresh_leaves_a_disabled_server_off() {
-    let disabled = "loops disabled loops mcp\n";
+    let disabled = "dogear disabled dogear mcp\n";
     let env = Env::with_old_agy_plugin(disabled);
     refresh(&env);
     assert_agy_installed(&env);
@@ -849,7 +856,7 @@ fn a_refresh_leaves_a_disabled_server_off() {
 fn a_refresh_leaves_a_disabled_plugin_and_a_linked_mod_alone() {
     let env = Env::with(&["agy", "herdr-app"]);
     env.ok();
-    fs::remove_file(env.agy_plugin().with_file_name(".loops-enabled")).unwrap();
+    fs::remove_file(env.agy_plugin().with_file_name(".dogear-enabled")).unwrap();
     fs::write(env.agy_plugin().join("plugin.json"), "an older plugin").unwrap();
     fs::remove_file(env.agy_servers()).unwrap();
     let checkout = env.path("checkout");
@@ -864,7 +871,7 @@ fn a_refresh_leaves_a_disabled_plugin_and_a_linked_mod_alone() {
         fs::read_to_string(env.agy_plugin().join("plugin.json")).unwrap(),
         "an older plugin"
     );
-    assert!(!env.agy_plugin().with_file_name(".loops-enabled").exists());
+    assert!(!env.agy_plugin().with_file_name(".dogear-enabled").exists());
     assert!(!env.agy_servers().exists());
     assert_eq!(env.calls("agy")[agy..], ["plugin list --json"]);
     assert_eq!(fs::read_link(env.mod_dir()).unwrap(), checkout);
@@ -912,7 +919,11 @@ fn setup_takes_no_arguments() {
     let env = Env::with(&["claude"]);
     let out = env.command(&["extra"]).output().unwrap();
     assert_eq!(out.status.code(), Some(2));
-    assert!(stderr(&out).starts_with("Usage: loops"), "{}", stderr(&out));
+    assert!(
+        stderr(&out).starts_with("Usage: dogear"),
+        "{}",
+        stderr(&out)
+    );
     assert!(stderr(&out).contains("setup"), "{}", stderr(&out));
     assert!(env.calls("claude").is_empty());
 }

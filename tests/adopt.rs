@@ -1,4 +1,4 @@
-//! `loops adopt`: the loops of sessions that ended without closing them,
+//! `dogear adopt`: the loops of sessions that ended without closing them,
 //! taken on or dropped from another session of the same workspace.
 
 mod common;
@@ -12,9 +12,9 @@ use std::time::{Duration, SystemTime};
 
 const T: Option<&str> = Some("t8k");
 const T3: Option<&str> = Some("rig/t3");
-const NONE_LEFT: &str = "loops: no orphaned loops\n";
+const NONE_LEFT: &str = "dogear: no orphaned loops\n";
 
-/// `loops` as the agent session `id` runs it in `cwd`.
+/// `dogear` as the agent session `id` runs it in `cwd`.
 fn run_in(env: &Env, id: &str, terminal: Option<&str>, cwd: &Path, args: &[&str]) -> Output {
     env.command(terminal, cwd)
         .env("CLAUDE_CODE_SESSION_ID", id)
@@ -255,14 +255,14 @@ fn the_newest_is_adopted_and_the_rest_counted() {
         run(&env, "b", None, &["adopt"]),
         ok(
             "1. Loop of new-1\n",
-            "loops: 2 older orphaned sessions remain (run `loops adopt --list`)\n"
+            "dogear: 2 older orphaned sessions remain (run `dogear adopt --list`)\n"
         )
     );
     assert_eq!(
         run(&env, "b", None, &["adopt"]),
         ok(
             "1. Loop of new-1\n2. Loop of mid-1\n",
-            "loops: 1 older orphaned session remains (run `loops adopt --list`)\n"
+            "dogear: 1 older orphaned session remains (run `dogear adopt --list`)\n"
         )
     );
     assert_eq!(run(&env, "b", None, &["adopt"]).2, "");
@@ -308,7 +308,7 @@ fn one_is_adopted_by_the_start_of_its_id() {
         (
             1,
             String::new(),
-            "loops: no orphaned session starts with \"nope\"\n".into()
+            "dogear: no orphaned session starts with \"nope\"\n".into()
         )
     );
     assert_eq!(
@@ -316,7 +316,7 @@ fn one_is_adopted_by_the_start_of_its_id() {
         (
             1,
             String::new(),
-            "loops: \"mid\" matches 2 orphaned sessions: mid-2, mid-1\n".into()
+            "dogear: \"mid\" matches 2 orphaned sessions: mid-2, mid-1\n".into()
         )
     );
     // A whole id is never ambiguous.
@@ -416,7 +416,7 @@ fn other_arguments_are_a_usage_error() {
     ] {
         let (code, _, stderr) = run(&env, "b", None, args);
         assert_eq!(code, 2, "{args:?}");
-        assert!(stderr.starts_with("Usage: loops"), "{stderr}");
+        assert!(stderr.starts_with("Usage: dogear"), "{stderr}");
     }
     assert!(env.session_file("a").is_some());
 }

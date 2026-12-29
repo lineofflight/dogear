@@ -30,6 +30,6 @@ jobs:
           components: clippy, rustfmt
       - run: cargo fmt --check
       - run: cargo clippy --all-targets --locked -- -D warnings
-      # Also runs prototype/test_loops.sh and tests/packaging.sh.
+      # Also runs prototype/test_dogear.sh and tests/packaging.sh.
       - run: cargo test --locked
       - run: node --test tests/test_herdr_logic.mjs

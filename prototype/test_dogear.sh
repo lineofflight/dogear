@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-BIN="$(cd "$(dirname "$0")" && pwd)/loops"
+BIN="$(cd "$(dirname "$0")" && pwd)/dogear"
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
 
@@ -109,19 +109,19 @@ PY
 "$BIN" done "raphaëlstraat" >/dev/null
 [[ "$("$BIN" list --json)" == '["Line one line two"]' ]] || fail "substring done failed"
 
-# 6. Removing last item deletes herdr.loops label completely
+# 6. Removing last item deletes herdr.dogear label completely
 "$BIN" done 1 >/dev/null
 python3 - "$STATE_FILE" <<'PY'
 import json, sys
 state = json.load(open(sys.argv[1]))
-assert "herdr.loops" not in state["t8k"], f"expected herdr.loops unset, got {state['t8k']}"
+assert "herdr.dogear" not in state["t8k"], f"expected herdr.dogear unset, got {state['t8k']}"
 PY
 
 # 7. Corrupt label recovers cleanly
 python3 - "$STATE_FILE" <<'PY'
 import json, sys
 state = json.load(open(sys.argv[1]))
-state["t8k"]["herdr.loops"] = "{not-valid-json"
+state["t8k"]["herdr.dogear"] = "{not-valid-json"
 json.dump(state, open(sys.argv[1], "w"))
 PY
 [[ "$("$BIN" list)" == "" ]] || fail "corrupt label should degrade to empty list"
@@ -135,9 +135,9 @@ PY
 python3 - "$STATE_FILE" <<'PY'
 import json, sys
 state = json.load(open(sys.argv[1]))
-assert "herdr.loops" not in state["t8k"], state["t8k"]
-remote = json.loads(state["rig/t3"]["herdr.loops"])
+assert "herdr.dogear" not in state["t8k"], state["t8k"]
+remote = json.loads(state["rig/t3"]["herdr.dogear"])
 assert len(remote) == 1 and remote[0]["t"] == "Remote loop" and isinstance(remote[0]["at"], int), remote
 PY
 
-echo "PASS: all loops CLI tests passed"
+echo "PASS: all dogear CLI tests passed"
