@@ -1,6 +1,6 @@
--- Dogear for Rex: an action that opens the dogears in a split beside the
--- focused terminal. Enter pastes the selected dogear at that terminal's prompt,
--- without submitting it, and closes the split.
+-- Dogear for Rex: an action that opens the dogears in a floating layer
+-- over the window. Enter pastes the selected dogear at that terminal's prompt,
+-- without submitting it, and closes the floating layer.
 --
 -- Keep this file beside Rex's init.lua and load it from there:
 --
@@ -27,13 +27,10 @@ rex.action{
     local command = { "dogear", "ui", "--rex-target", target }
     if args.all then table.insert(command, "--all") end
 
-    local _, err = rex.session.new_split{
-      anchor_id = target,
-      direction = "horizontal", -- side by side
-      side      = "after",      -- on the right
-      ratio     = 0.6,          -- what the focused terminal keeps
-      focus     = true,
-      layout    = rex.layout.block{
+    local _, err = rex.session.new_layer{
+      bounds = { 0.18, 0.12, 0.64, 0.65 },
+      focus  = true,
+      layout = rex.layout.block{
         flavor  = terminal .. ".shell",
         options = {
           command      = command,

@@ -1,6 +1,6 @@
 # Dogear for Rex
 
-`dogear.lua` adds a `dogear` action to Rex. It opens a split beside the focused terminal with the dogears of the workspace that terminal is in, through `dogear ui`. Enter pastes the selected dogear at the terminal's prompt, without submitting it, and closes the split. `/` searches, `d` dismisses, `u` takes a dismissal back and `q` closes the split.
+`dogear.lua` adds a `dogear` action to Rex. It opens a floating layer over the window with the dogears of the workspace that terminal is in, through `dogear ui`. Enter pastes the selected dogear at the terminal's prompt, without submitting it, and closes the floating layer. `/` searches, `d` dismisses, `u` takes a dismissal back and `q` closes the floating layer.
 
 ## Install
 
@@ -33,7 +33,7 @@ The action is also in the command palette, as "Dogear: Show", and runs from a sh
 rex.bind("shift+alt+cmd+o", "dogear", { all = true })
 ```
 
-The split runs `dogear` with your login shell's `PATH`, with `~/.local/bin` in front. If it stays open and says `dogear` isn't found, add its directory to `path_prepend` in `dogear.lua`.
+The floating pane runs `dogear` with your login shell's `PATH`, with `~/.local/bin` in front. If it stays open and says `dogear` isn't found, add its directory to `path_prepend` in `dogear.lua`.
 
 ## Without the action
 
@@ -50,4 +50,4 @@ RPROMPT='$(dogear status)'
 
 Codex passes `REX_BLOCK` on only with the `env_vars` line in the main README.
 
-Checked against Rex 1.0.1 with `rex config check`.
+Checked live in Rex 1.0.1 / Rex.app 1.0.2.
