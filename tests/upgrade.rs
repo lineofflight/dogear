@@ -1,4 +1,5 @@
-//! `dogear upgrade`, and the one `dogear mcp` starts each day, run from a
+//! `dogear upgrade`, and the check for a release that `dogear mcp` starts
+//! each day, which installs nothing, run from a
 //! copy of the binary in a temporary folder, with its own home, no `XDG_*`
 //! variables, and a mock `curl` that answers the latest-release lookup
 //! from a file and fetches nothing but `file://` URLs: the releases made
@@ -274,7 +275,40 @@ done >SHA256SUMS"#,
         self.path("home/.local/state/dogear/upgrade-checked")
     }
 
-    /// When `dogear mcp` last started an upgrade.
+    fn available_file(&self) -> PathBuf {
+        self.path("home/.local/state/dogear/update-available")
+    }
+
+    /// The release a check found newer than the binary, as it left it.
+    fn available(&self) -> Option<String> {
+        fs::read_to_string(self.available_file()).ok()
+    }
+
+    fn set_available(&self, tag: &str) {
+        fs::create_dir_all(self.available_file().parent().unwrap()).unwrap();
+        fs::write(self.available_file(), format!("{tag}\n")).unwrap();
+    }
+
+    /// Waits for a check to have left `tag` as the release to upgrade to.
+    fn wait_for_available(&self, tag: &str) {
+        let start = Instant::now();
+        while self.available().as_deref() != Some(tag) {
+            assert!(
+                start.elapsed() < Duration::from_secs(20),
+                "{:?}",
+                self.available()
+            );
+            std::thread::sleep(Duration::from_millis(50));
+        }
+    }
+
+    fn check(&self) -> Output {
+        self.command(&self.dogear(), &["upgrade", "--check"])
+            .output()
+            .unwrap()
+    }
+
+    /// When `dogear mcp` last started a check.
     fn checked(&self) -> Option<u64> {
         let text = fs::read_to_string(self.checked_file()).ok()?;
         Some(text.trim().parse().unwrap())
@@ -304,10 +338,13 @@ fn up_to_date_or_ahead_it_changes_nothing() {
         let env = Env::new();
         env.latest(&latest);
         env.release(&latest);
+        // What an earlier check left, of a release since withdrawn, goes.
+        env.set_available("v999.0.0");
         let inode = env.inode();
         let out = env.upgrade();
         assert!(out.status.success(), "{latest}: {}", stderr(&out));
         assert_eq!(stdout(&out), format!("dogear v{VERSION} is up to date\n"));
+        assert_eq!(env.available(), None);
         assert!(out.stderr.is_empty(), "{}", stderr(&out));
         assert_eq!(env.inode(), inode, "{latest} replaced the binary");
         assert_eq!(env.calls("curl").len(), 1, "{:?}", env.calls("curl"));
@@ -323,12 +360,15 @@ fn a_newer_release_is_installed_and_refreshes_the_mod() {
     fs::write(env.mod_dir().join("main.js"), "an older mod").unwrap();
     env.latest("v999.0.0");
     let binary = env.release("v999.0.0");
+    env.set_available("v999.0.0");
     let out = env.upgrade();
     assert!(out.status.success(), "{}", stderr(&out));
     assert_eq!(
         stdout(&out),
         format!("Upgraded dogear v{VERSION} to v999.0.0\n")
     );
+    // Installed, it is no longer one to upgrade to.
+    assert_eq!(env.available(), None);
     assert!(out.stderr.is_empty(), "{}", stderr(&out));
     assert_eq!(fs::read_to_string(env.dogear()).unwrap(), binary);
     assert_eq!(env.names("bin"), ["dogear"], "left a staged file");
@@ -366,6 +406,7 @@ fn a_newer_release_adds_no_mod() {
 fn a_failed_install_leaves_the_binary() {
     let env = Env::new();
     env.latest("v999.0.0");
+    env.set_available("v999.0.0");
     let inode = env.inode();
     let out = env.upgrade();
     assert_eq!(out.status.code(), Some(1));
@@ -374,6 +415,7 @@ fn a_failed_install_leaves_the_binary() {
         "{}",
         stderr(&out)
     );
+    assert_eq!(env.available().as_deref(), Some("v999.0.0\n"));
     assert!(stdout(&out).is_empty(), "{}", stdout(&out));
     assert_eq!(env.inode(), inode);
     assert_eq!(env.names("bin"), ["dogear"], "left a staged file");
@@ -412,23 +454,118 @@ fn homebrew_s_binary_is_left_to_homebrew() {
 }
 
 #[test]
-fn upgrade_takes_no_arguments() {
+fn upgrade_takes_no_other_arguments() {
     let env = Env::new();
-    let out = env
-        .command(&env.dogear(), &["upgrade", "now"])
-        .output()
-        .unwrap();
-    assert_eq!(out.status.code(), Some(2));
-    assert!(
-        stderr(&out).starts_with("Usage: dogear"),
-        "{}",
-        stderr(&out)
-    );
+    for args in [&["upgrade", "now"][..], &["upgrade", "--check", "now"]] {
+        let out = env.command(&env.dogear(), args).output().unwrap();
+        assert_eq!(out.status.code(), Some(2));
+        assert!(
+            stderr(&out).starts_with("Usage: dogear"),
+            "{}",
+            stderr(&out)
+        );
+    }
     assert!(env.calls("curl").is_empty());
 }
 
 #[test]
-fn the_server_starts_an_upgrade_at_most_once_a_day() {
+fn a_check_says_what_there_is_and_installs_nothing() {
+    let env = Env::new();
+    env.latest("v999.0.0");
+    env.release("v999.0.0");
+    let inode = env.inode();
+    let out = env.check();
+    assert!(out.status.success(), "{}", stderr(&out));
+    assert_eq!(
+        stdout(&out),
+        format!("dogear v999.0.0 is available (this is v{VERSION}): dogear upgrade\n")
+    );
+    assert!(out.stderr.is_empty(), "{}", stderr(&out));
+    assert_eq!(env.available().as_deref(), Some("v999.0.0\n"));
+    // Only the lookup reached out, and the binary is the one it was.
+    assert_eq!(env.calls("curl").len(), 1, "{:?}", env.calls("curl"));
+    assert_eq!(env.inode(), inode);
+    assert!(env.calls("new-dogear").is_empty());
+    assert_eq!(env.names("bin"), ["dogear"]);
+
+    // Up to date, or ahead, there is none to name.
+    for latest in [format!("v{VERSION}"), "v0.0.1".into()] {
+        env.latest(&latest);
+        let out = env.check();
+        assert!(out.status.success(), "{}", stderr(&out));
+        assert_eq!(stdout(&out), format!("dogear v{VERSION} is up to date\n"));
+        assert_eq!(env.available(), None, "{latest}");
+    }
+}
+
+#[test]
+fn a_check_that_fails_leaves_what_was_known() {
+    let env = Env::new();
+    env.set_available("v999.0.0");
+    let out = env.check();
+    assert_eq!(out.status.code(), Some(1));
+    assert!(
+        stderr(&out).starts_with("dogear: could not find the latest release: "),
+        "{}",
+        stderr(&out)
+    );
+    assert!(stdout(&out).is_empty());
+    assert_eq!(env.available().as_deref(), Some("v999.0.0\n"));
+}
+
+#[test]
+fn a_check_leaves_homebrew_s_binary_to_homebrew() {
+    let env = Env::new();
+    env.latest("v999.0.0");
+    let (_, linked) = env.homebrew();
+    let out = env
+        .command(&linked, &["upgrade", "--check"])
+        .output()
+        .unwrap();
+    assert!(out.status.success(), "{}", stderr(&out));
+    assert_eq!(
+        stdout(&out),
+        "Homebrew installed Dogear, so upgrade it with: brew upgrade dogear\n"
+    );
+    assert!(env.calls("curl").is_empty());
+    assert_eq!(env.available(), None);
+}
+
+#[test]
+fn the_server_never_installs_a_release_it_finds() {
+    let env = Env::new();
+    env.mock("herdr-app", "");
+    fs::create_dir_all(env.mod_dir()).unwrap();
+    fs::write(env.mod_dir().join("main.js"), "an older mod").unwrap();
+    env.latest("v999.0.0");
+    env.release("v999.0.0");
+    let (inode, binary) = (env.inode(), fs::read(env.dogear()).unwrap());
+    let printed = env.serve(&env.dogear(), &[]);
+    assert_eq!(printed.len(), 1, "{printed:?}");
+    // The check it started names the release, for a person to install.
+    env.wait_for_available("v999.0.0\n");
+    assert_eq!(env.calls("curl").len(), 1, "{:?}", env.calls("curl"));
+    assert!(env.calls("curl")[0].contains("releases/latest"));
+    assert_eq!(env.inode(), inode);
+    assert_eq!(fs::read(env.dogear()).unwrap(), binary);
+    assert_eq!(env.names("bin"), ["dogear"]);
+    assert!(env.names("tmp").is_empty());
+    // Nothing of the release ran, and the mod is the one that was there.
+    assert!(env.calls("new-dogear").is_empty());
+    assert!(env.calls("herdr-app").is_empty());
+    assert_eq!(
+        fs::read_to_string(env.mod_dir().join("main.js")).unwrap(),
+        "an older mod"
+    );
+    // The person's `dogear upgrade` is what installs it.
+    let out = env.upgrade();
+    assert!(out.status.success(), "{}", stderr(&out));
+    assert_eq!(env.calls("new-dogear"), ["setup --refresh"]);
+    assert_eq!(env.available(), None);
+}
+
+#[test]
+fn the_server_starts_a_check_at_most_once_a_day() {
     let env = Env::new();
     env.latest(&format!("v{VERSION}"));
     let start = now();
@@ -438,7 +575,7 @@ fn the_server_starts_an_upgrade_at_most_once_a_day() {
     assert_eq!(printed[0]["id"], 1);
     let checked = env.checked().unwrap();
     assert!((start..=now()).contains(&checked), "{checked}");
-    // The upgrade runs on its own, and looks up the latest release.
+    // The check runs on its own, and looks up the latest release.
     env.wait_for_calls("curl", 1);
 
     // Later that day, none.
@@ -456,7 +593,7 @@ fn the_server_starts_an_upgrade_at_most_once_a_day() {
 }
 
 #[test]
-fn the_server_starts_no_upgrade_when_told_or_under_homebrew() {
+fn the_server_starts_no_check_when_told_or_under_homebrew() {
     let env = Env::new();
     env.latest(&format!("v{VERSION}"));
     assert_eq!(

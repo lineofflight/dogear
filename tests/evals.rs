@@ -7,7 +7,7 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-const TOOLS: [&str; 4] = ["list", "add", "done", "clear"];
+const TOOLS: [&str; 3] = ["list", "add", "done"];
 
 fn cases() -> Vec<PathBuf> {
     let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("evals/cases");

@@ -1,7 +1,9 @@
 //! The prototype's own test script, run against this binary: a copy of
 //! it beside a `dogear` that links to the binary, where the script looks
-//! for the prototype. It is unchanged but for its first case: outside
-//! Herdr the prototype exited 2, where this keeps the workspace's ledger.
+//! for the prototype. It is unchanged but for its first case, outside
+//! Herdr the prototype exited 2, where this keeps the workspace's ledger,
+//! and for how a list reads: each loop has an id, and is an object in
+//! `list --json`, where the prototype printed its text alone.
 //! Run with its own home and as no agent session, so no ledger of the
 //! user's is read or written.
 

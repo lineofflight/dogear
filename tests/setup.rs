@@ -42,6 +42,15 @@ const AGENT_HOMES: [&str; 5] = [
     "HERDR_APP_BIN",
 ];
 
+/// What names a pane, a surface or a color, which a test sets itself.
+const PANES: [&str; 5] = [
+    "REX_BLOCK",
+    "TMUX_PANE",
+    "ZELLIJ_PANE_ID",
+    "DOGEAR_SURFACE",
+    "NO_COLOR",
+];
+
 /// `claude mcp add`, refusing a name its user config has, as the real
 /// one does.
 const CLAUDE: &str = r#"
@@ -49,11 +58,13 @@ if [ "$*" != "mcp add --scope user dogear -- dogear mcp" ]; then
   echo "unexpected: $*" >&2
   exit 2
 fi
-if [ -e "$HOME/.claude.json" ]; then
+config="${CLAUDE_CONFIG_DIR:-$HOME}/.claude.json"
+if [ -e "$config" ]; then
   echo "MCP server dogear already exists in user config" >&2
   exit 1
 fi
-echo '{"mcpServers":{"dogear":{"command":"dogear","args":["mcp"]}}}' >"$HOME/.claude.json"
+mkdir -p "$(dirname "$config")"
+echo '{"mcpServers":{"dogear":{"command":"dogear","args":["mcp"]}}}' >"$config"
 echo "Added stdio MCP server dogear with command: dogear mcp to user config"
 "#;
 
@@ -249,9 +260,30 @@ impl Env {
     /// `dogear setup <args>`, with only the mocks and the system's tools
     /// on PATH.
     fn command(&self, args: &[&str]) -> Command {
+        let mut cmd = self.dogear(&["setup"]);
+        cmd.args(args);
+        cmd
+    }
+
+    /// Claude Code's settings.
+    fn settings(&self) -> PathBuf {
+        self.home().join(".claude/settings.json")
+    }
+
+    /// What `dogear doctor` prints of how each agent is set up: the
+    /// lines after the blank one.
+    fn doctor(&self) -> String {
+        let out = self.dogear(&["doctor"]).output().unwrap();
+        assert!(out.status.success(), "{}", stderr(&out));
+        assert!(out.stderr.is_empty(), "{}", stderr(&out));
+        let text = String::from_utf8(out.stdout).unwrap();
+        text.split_once("\n\n").unwrap().1.to_string()
+    }
+
+    /// `dogear <args>`, the same way.
+    fn dogear(&self, args: &[&str]) -> Command {
         let mut cmd = Command::new(env!("CARGO_BIN_EXE_dogear"));
-        cmd.arg("setup")
-            .args(args)
+        cmd.args(args)
             .current_dir(self.dir.path())
             .env("HOME", self.home())
             .env(
@@ -260,11 +292,14 @@ impl Env {
             )
             .env("TMPDIR", self.path("tmp"))
             .env("HC_BIN", self.path("mocks").join("hc"))
-            .env_remove("HC_TERMINAL_ID");
+            .env("DOGEAR_NO_UPDATE", "1")
+            .env_remove("HC_TERMINAL_ID")
+            .env_remove("CLAUDE_JOB_DIR");
         for var in XDG
             .iter()
             .chain(&AGENT_HOMES)
             .chain(&dogear::store::SESSION_VARS)
+            .chain(&PANES)
         {
             cmd.env_remove(var);
         }
@@ -415,6 +450,10 @@ fn sets_up_each_agent_found_and_herdr() {
         env.calls("claude"),
         ["mcp add --scope user dogear -- dogear mcp"]
     );
+    assert_eq!(
+        fs::read_to_string(env.settings()).unwrap(),
+        "{\n  \"statusLine\": { \"type\": \"command\", \"command\": \"dogear status\" }\n}\n"
+    );
     assert_eq!(fs::read_to_string(env.codex_config()).unwrap(), CODEX_TABLE);
     assert_agy_installed(&env);
     let agy = env.calls("agy");
@@ -465,6 +504,267 @@ fn a_second_run_changes_nothing() {
     assert_eq!(snapshot(&env.home()), before);
     // agy's two lists, codex's one, and no check.
     assert_eq!(calls(&env), [called[0] + 2, called[1] + 1, called[2]]);
+}
+
+/// Claude Code's settings as `text`, and what `dogear setup` then says
+/// of Claude Code alone.
+fn claude_with_settings(text: &str) -> (Env, Output) {
+    let env = Env::with(&["claude"]);
+    fs::create_dir_all(env.settings().parent().unwrap()).unwrap();
+    fs::write(env.settings(), text).unwrap();
+    let out = env.run();
+    (env, out)
+}
+
+fn claude_line(out: &Output) -> String {
+    let text = String::from_utf8_lossy(&out.stdout);
+    let lines: Vec<&str> = text
+        .lines()
+        .filter(|line| line.starts_with("Claude Code"))
+        .collect();
+    lines.join("\n")
+}
+
+const STATUS_LINE: &str = r#""statusLine": { "type": "command", "command": "dogear status" }"#;
+
+#[test]
+fn claude_code_gets_the_status_line_beside_what_its_settings_hold() {
+    // Whatever the file's indentation and ending, every byte stays.
+    for (before, after) in [
+        (
+            "{\n  \"model\": \"opus\",\n  \"env\": { \"A\": \"}\" }\n}\n".to_string(),
+            format!(
+                "{{\n  \"model\": \"opus\",\n  \"env\": {{ \"A\": \"}}\" }},\n  {STATUS_LINE}\n}}\n"
+            ),
+        ),
+        (
+            "{\n\t\"hooks\": {\n\t\t\"Stop\": []\n\t}\n}".to_string(),
+            format!("{{\n\t\"hooks\": {{\n\t\t\"Stop\": []\n\t}},\n\t{STATUS_LINE}\n}}"),
+        ),
+        (
+            "{\"model\":\"opus\"}\n".to_string(),
+            format!("{{\"model\":\"opus\",\n  {STATUS_LINE}\n}}\n"),
+        ),
+        ("{}\n".to_string(), format!("{{\n  {STATUS_LINE}\n}}\n")),
+        ("{\n}\n".to_string(), format!("{{\n  {STATUS_LINE}\n}}\n")),
+        (String::new(), format!("{{\n  {STATUS_LINE}\n}}\n")),
+    ] {
+        let (env, out) = claude_with_settings(&before);
+        assert!(out.status.success(), "{before:?}: {}", stderr(&out));
+        assert_eq!(claude_line(&out), "Claude Code: set up", "{before:?}");
+        let written = fs::read_to_string(env.settings()).unwrap();
+        assert_eq!(written, after, "{before:?}");
+        let settings: serde_json::Value = serde_json::from_str(&written).unwrap();
+        assert_eq!(settings["statusLine"]["command"], "dogear status");
+        assert_eq!(settings["statusLine"]["type"], "command");
+        // Again, there is nothing to add.
+        let again = env.run();
+        assert_eq!(claude_line(&again), "Claude Code: already set up");
+        assert_eq!(fs::read_to_string(env.settings()).unwrap(), after);
+    }
+}
+
+#[test]
+fn claude_code_keeps_a_status_line_of_its_own() {
+    let settings = r#"{ "statusLine": { "type": "command", "command": "~/bin/line.sh" } }"#;
+    let (env, out) = claude_with_settings(settings);
+    assert!(out.status.success(), "{}", stderr(&out));
+    assert!(out.stderr.is_empty(), "{}", stderr(&out));
+    // The server is new, and how to show the count is for the user.
+    assert_eq!(
+        claude_line(&out),
+        "Claude Code: your status line is left as it is; to show open loops in it, pipe its input to: dogear status\nClaude Code: set up"
+    );
+    assert_eq!(fs::read_to_string(env.settings()).unwrap(), settings);
+    assert_eq!(
+        env.doctor().lines().next().unwrap(),
+        "Claude Code: server registered, status line is another command"
+    );
+    // One that runs `dogear status` among other things is set up.
+    for settings in [
+        r#"{ "statusLine": { "type": "command", "command": "~/bin/line.sh; dogear status" } }"#,
+        r#"{ "statusLine": { "type": "command", "command": "dogear status", "padding": 0 } }"#,
+    ] {
+        let (env, out) = claude_with_settings(settings);
+        assert_eq!(claude_line(&out), "Claude Code: set up");
+        assert_eq!(claude_line(&env.run()), "Claude Code: already set up");
+        assert_eq!(fs::read_to_string(env.settings()).unwrap(), settings);
+    }
+}
+
+#[test]
+fn claude_code_s_settings_that_can_t_be_read_are_left_as_they_are() {
+    for settings in ["{ \"model\": ", "[1, 2]", "// mine\n{}\n"] {
+        let (env, out) = claude_with_settings(settings);
+        assert_eq!(out.status.code(), Some(1), "{settings:?}");
+        assert!(
+            stderr(&out).starts_with("Claude Code: failed: "),
+            "{}",
+            stderr(&out)
+        );
+        assert_eq!(claude_line(&out), "");
+        assert_eq!(fs::read_to_string(env.settings()).unwrap(), settings);
+    }
+}
+
+#[test]
+fn claude_code_s_settings_are_written_through_a_link_and_in_its_config_dir() {
+    let env = Env::with(&["claude"]);
+    let real = env.path("dotfiles/settings.json");
+    fs::create_dir_all(real.parent().unwrap()).unwrap();
+    fs::write(&real, "{\n  \"model\": \"opus\"\n}\n").unwrap();
+    fs::create_dir_all(env.settings().parent().unwrap()).unwrap();
+    std::os::unix::fs::symlink(&real, env.settings()).unwrap();
+    assert!(env.ok().starts_with("Claude Code: set up\n"));
+    assert!(fs::symlink_metadata(env.settings()).unwrap().is_symlink());
+    assert_eq!(
+        fs::read_to_string(&real).unwrap(),
+        format!("{{\n  \"model\": \"opus\",\n  {STATUS_LINE}\n}}\n")
+    );
+
+    let env = Env::with(&["claude"]);
+    let dir = env.path("claude-config");
+    let out = env
+        .command(&[])
+        .env("CLAUDE_CONFIG_DIR", &dir)
+        .output()
+        .unwrap();
+    assert!(out.status.success(), "{}", stderr(&out));
+    assert_eq!(
+        fs::read_to_string(dir.join("settings.json")).unwrap(),
+        format!("{{\n  {STATUS_LINE}\n}}\n")
+    );
+    assert!(dir.join(".claude.json").exists());
+    assert!(!env.home().join(".claude").exists());
+    let doctor = env
+        .dogear(&["doctor"])
+        .env("CLAUDE_CONFIG_DIR", &dir)
+        .output()
+        .unwrap();
+    assert!(
+        String::from_utf8_lossy(&doctor.stdout)
+            .contains("\nClaude Code: server registered, status line set\n")
+    );
+}
+
+#[test]
+fn doctor_says_how_each_agent_is_set_up_and_changes_nothing() {
+    let env = Env::new();
+    assert_eq!(
+        env.doctor(),
+        "Claude Code: not found\nCodex: not found\nAntigravity: not found\nPi: not found\nHerdr: not found\nRex: not found\n"
+    );
+    assert!(snapshot(&env.home()).is_empty());
+
+    let env = Env::with(&["claude", "codex", "agy", "pi", "herdr-app"]);
+    assert_eq!(
+        env.doctor(),
+        "Claude Code: server not registered, no status line\nCodex: server not registered\nAntigravity: server not registered, plugin not installed\nPi: extension not installed\nHerdr: mod not installed\nRex: not found\n"
+    );
+    assert!(snapshot(&env.home()).is_empty());
+    env.ok();
+    let before = snapshot(&env.home());
+    assert_eq!(
+        env.doctor(),
+        "Claude Code: server registered, status line set\nCodex: server registered\nAntigravity: server registered, plugin enabled\nPi: extension installed\nHerdr: mod installed\nRex: not found\n"
+    );
+    assert_eq!(snapshot(&env.home()), before);
+    assert!(env.calls("hc").is_empty());
+
+    // What an upgrade of the binary alone leaves behind, and what gets
+    // in the way.
+    fs::write(env.pi_extension(), "// an older one").unwrap();
+    fs::write(env.mod_dir().join("main.js"), "// an older one").unwrap();
+    fs::write(
+        env.home().join(".pi/agent/mcp.json"),
+        r#"{"mcpServers":{"dogear":{"command":"dogear","args":["mcp"]}}}"#,
+    )
+    .unwrap();
+    let doctor = env.doctor();
+    let line = |name: &str| {
+        let found = doctor.lines().find(|line| line.starts_with(name));
+        found.unwrap().to_string()
+    };
+    assert_eq!(
+        line("Pi"),
+        format!(
+            "Pi: extension out of date, but {} has a dogear server, used in its place",
+            env.home().join(".pi/agent/mcp.json").display()
+        )
+    );
+    assert_eq!(line("Herdr"), "Herdr: mod out of date");
+}
+
+#[test]
+fn doctor_says_what_this_install_is_and_where_it_stands() {
+    let env = Env::new();
+    let report = |cmd: &mut Command| {
+        let out = cmd.output().unwrap();
+        assert!(out.status.success(), "{}", stderr(&out));
+        let text = String::from_utf8(out.stdout).unwrap();
+        text.split_once("\n\n").unwrap().0.to_string()
+    };
+    let dir = env.dir.path().canonicalize().unwrap();
+    let state = env.home().join(".local/state/dogear");
+    let exe = Path::new(env!("CARGO_BIN_EXE_dogear"))
+        .canonicalize()
+        .unwrap();
+    assert_eq!(
+        report(&mut env.dogear(&["doctor"])),
+        format!(
+            "dogear {}\nbinary: {} (standalone)\nupdate: none known, and checks are off (DOGEAR_NO_UPDATE)\nstate: {}\nworkspace: {}\nterminal: plain\nscope: every session in this workspace, and the workspace's own ledger\nsurface: none, so an agent's reply says when it changed the ledger",
+            env!("CARGO_PKG_VERSION"),
+            exe.display(),
+            state.display(),
+            dir.display(),
+        )
+    );
+    assert!(!state.exists());
+
+    // A release a check found, a pane, a session and a status line.
+    fs::create_dir_all(&state).unwrap();
+    fs::write(state.join("update-available"), "v999.0.0\n").unwrap();
+    env.dogear(&["status"]).output().unwrap();
+    let text = report(
+        env.dogear(&["doctor"])
+            .env_remove("DOGEAR_NO_UPDATE")
+            .env("TMUX_PANE", "%3")
+            .env("REX_BLOCK", "b7")
+            .env("CODEX_THREAD_ID", "0199aaaa-1111-7000"),
+    );
+    let lines: Vec<&str> = text.lines().skip(2).collect();
+    assert_eq!(
+        lines,
+        [
+            "update: v999.0.0 is available: dogear upgrade",
+            &format!("state: {}", state.display()),
+            &format!("workspace: {}", dir.display()),
+            "terminal: Rex b7, tmux %3",
+            "scope: session 0199aaaa (codex)",
+            "surface: a status line, last run just now",
+        ]
+    );
+    let rex = env.dogear(&["doctor"]).env("REX_BLOCK", "b7").output();
+    assert!(
+        String::from_utf8_lossy(&rex.unwrap().stdout)
+            .ends_with("Rex: block b7, which dogear status finds a session by\n")
+    );
+
+    // Inside Herdr, the tab is where loops show, and Herdr isn't asked.
+    let text = report(env.dogear(&["doctor"]).env("HC_TERMINAL_ID", "t8k"));
+    assert!(text.contains("\nterminal: Herdr t8k\n"), "{text}");
+    assert!(
+        text.contains("\nscope: every session in this workspace, and terminal t8k's label\n"),
+        "{text}"
+    );
+    assert!(
+        text.contains("\nsurface: Herdr, a status line, last run just now"),
+        "{text}"
+    );
+    assert!(env.calls("hc").is_empty());
+
+    let out = env.dogear(&["doctor", "now"]).output().unwrap();
+    assert_eq!(out.status.code(), Some(2));
 }
 
 #[test]

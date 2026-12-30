@@ -118,8 +118,8 @@ fn resumed_outside_herdr_it_keeps_the_file_alone() {
     env.session(S, None, &["done", "pick"]);
     env.session(S, None, &["add", "Ship it"]);
     assert_eq!(
-        env.session(S, None, &["list", "--json"]),
-        "[\"Parked: evals\", \"Ship it\"]\n"
+        common::texts(&env.session(S, None, &["list", "--json"])),
+        ["Parked: evals", "Ship it"]
     );
     // Herdr was never asked: the label is as the session left it.
     assert_eq!(env.label_texts("t8k"), ["Pick A or B", "Parked: evals"]);
@@ -227,9 +227,11 @@ fn a_new_session_adopts_a_label_no_session_left() {
     env.set_label("t8k", r#"["Old one", {"t":"Timed","at":1700}]"#);
     assert_eq!(env.session(S, T, &["list"]), "1. Old one\n2. Timed\n");
     let file = env.session_file(S).unwrap();
+    let ids = [&file["loops"][0]["id"], &file["loops"][1]["id"]];
+    assert!(ids[0].is_string() && ids[1].is_string() && ids[0] != ids[1]);
     assert_eq!(
         file["loops"],
-        json!([{ "t": "Old one" }, { "t": "Timed", "at": 1700 }])
+        json!([{ "id": ids[0], "t": "Old one" }, { "id": ids[1], "t": "Timed", "at": 1700 }])
     );
     assert_eq!(env.mirror("t8k").unwrap()["session"], S);
 }
@@ -344,7 +346,11 @@ fn without_a_session_id_it_is_the_label_inside_herdr_and_the_workspace_s_file_ou
     assert_eq!(env.ok(None, &["list"]), "1. In the workspace\n");
     assert_eq!(env.ledgers().len(), 1);
     assert!(!env.state_dir().join("sessions").exists());
-    assert_eq!(env.ok(T, &["list"]), "1. On the label\n");
+    // Inside Herdr the workspace's own shows beside the label.
+    assert_eq!(
+        env.ok(T, &["list"]),
+        "1. On the label\n\nworkspace\n  In the workspace\n"
+    );
 
     // A blank id is none.
     let out = env
@@ -354,7 +360,7 @@ fn without_a_session_id_it_is_the_label_inside_herdr_and_the_workspace_s_file_ou
         .output()
         .unwrap();
     assert_eq!(
-        String::from_utf8_lossy(&out.stdout),
+        common::plain(&String::from_utf8_lossy(&out.stdout)),
         "1. In the workspace\n"
     );
 }
@@ -395,7 +401,7 @@ fn antigravity_codex_and_pi_name_their_sessions_too() {
                 .args(args)
                 .output()
                 .unwrap();
-            String::from_utf8(out.stdout).unwrap()
+            common::plain(&String::from_utf8(out.stdout).unwrap())
         };
         run(&["add", id]);
         assert_eq!(run(&["list"]), format!("1. {id}\n"));

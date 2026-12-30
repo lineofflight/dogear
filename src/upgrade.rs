@@ -2,10 +2,15 @@
 //! binary, installed over it by the installer built in, `docs/install.sh`,
 //! and the new binary's `dogear setup --refresh` then run to update the
 //! Herdr mod, the Antigravity plugin and the Pi extension where they're
-//! installed. A binary Homebrew installed is left to Homebrew. `dogear mcp`
-//! starts it in the background at most once a day. The network is reached
-//! only through `curl`, as the installer does.
+//! installed. A binary Homebrew installed is left to Homebrew. Only a
+//! person upgrades: `dogear mcp` never downloads or replaces the binary.
+//! At most once a day it starts `dogear upgrade --check` in the
+//! background, which looks up the latest release and leaves a newer one's
+//! tag in `update-available` in the state directory, for `dogear doctor`
+//! and a bare `dogear` to mention. The network is reached only through
+//! `curl`, as the installer does.
 
+use crate::ledger::now;
 use crate::setup::say;
 use crate::store;
 use serde_json::Value;
@@ -13,7 +18,6 @@ use std::io::Write;
 use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
-use std::time::{SystemTime, UNIX_EPOCH};
 use std::{env, fs, thread};
 
 /// The installer, which downloads a release, checks it against the
@@ -27,8 +31,12 @@ const LATEST: &str = "https://api.github.com/repos/lineofflight/dogear/releases/
 const VERSION: &str = env!("CARGO_PKG_VERSION");
 
 /// The file in the state directory saying when `dogear mcp` last started
-/// an upgrade, in seconds since the epoch.
-const CHECKED: &str = "upgrade-checked";
+/// a check, in seconds since the epoch.
+pub const CHECKED: &str = "upgrade-checked";
+
+/// The file in the state directory naming a release newer than this
+/// binary, its tag, there only while one is known.
+pub const AVAILABLE: &str = "update-available";
 
 const DAY: u64 = 24 * 60 * 60;
 
@@ -49,11 +57,13 @@ fn upgrade() -> Result<bool, String> {
     }
     let latest = latest()?;
     if !newer(&latest, VERSION) {
+        note(None);
         say(&format!("dogear v{VERSION} is up to date"));
         return Ok(true);
     }
     let dir = exe.parent().ok_or("this binary is in no directory")?;
     install(dir, &latest)?;
+    note(None);
     // The new binary has the new mod and plugin built in. It says what
     // failed itself.
     let refreshed = Command::new(dir.join("dogear"))
@@ -70,9 +80,78 @@ fn upgrade() -> Result<bool, String> {
     }
 }
 
+/// `dogear upgrade --check`: looks up the latest release and installs
+/// nothing. A newer one's tag is kept in `AVAILABLE`, which goes when
+/// there is none. Says which in a line; false if the lookup failed, what
+/// was known before left as it was.
+pub fn check() -> bool {
+    if by_homebrew() {
+        say("Homebrew installed Dogear, so upgrade it with: brew upgrade dogear");
+        return true;
+    }
+    match latest() {
+        Ok(latest) if newer(&latest, VERSION) => {
+            note(Some(&latest));
+            let latest = latest.trim_start_matches('v');
+            say(&format!(
+                "dogear v{latest} is available (this is v{VERSION}): dogear upgrade"
+            ));
+            true
+        }
+        Ok(_) => {
+            note(None);
+            say(&format!("dogear v{VERSION} is up to date"));
+            true
+        }
+        Err(e) => {
+            eprintln!("dogear: {e}");
+            false
+        }
+    }
+}
+
+/// Keeps `tag` as the release to upgrade to, or that there is none.
+/// Failing changes nothing a person asked for, so it is silent.
+fn note(tag: Option<&str>) {
+    let Some(file) = store::state_dir().map(|dir| dir.join(AVAILABLE)) else {
+        return;
+    };
+    let _ = match tag {
+        Some(tag) => file
+            .parent()
+            .map_or(Ok(()), fs::create_dir_all)
+            .and_then(|()| fs::write(&file, format!("{tag}\n"))),
+        None => fs::remove_file(&file),
+    };
+}
+
+/// The release a check found that is newer than this binary, its tag.
+/// One this binary has caught up with since is none.
+pub fn available() -> Option<String> {
+    let file = store::state_dir()?.join(AVAILABLE);
+    let tag = fs::read_to_string(file).ok()?.trim().to_string();
+    newer(&tag, VERSION).then_some(tag)
+}
+
+/// When `dogear mcp` last started a check, in Unix seconds.
+pub fn checked() -> Option<u64> {
+    let file = store::state_dir()?.join(CHECKED);
+    fs::read_to_string(file).ok()?.trim().parse().ok()
+}
+
+/// Whether Homebrew installed this binary.
+pub fn by_homebrew() -> bool {
+    exe().is_ok_and(|exe| homebrew(&exe))
+}
+
+/// Whether `dogear mcp` is told not to check for releases.
+pub fn off() -> bool {
+    env::var_os("DOGEAR_NO_UPDATE").is_some_and(|off| !off.is_empty())
+}
+
 /// This binary, its links resolved: where Homebrew keeps it, and where
 /// the new one goes.
-fn exe() -> std::io::Result<PathBuf> {
+pub fn exe() -> std::io::Result<PathBuf> {
     env::current_exe()?.canonicalize()
 }
 
@@ -168,20 +247,14 @@ fn install(dir: &Path, tag: &str) -> Result<(), String> {
     }
 }
 
-fn now() -> u64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map(|d| d.as_secs())
-        .unwrap_or_default()
-}
-
-/// For `dogear mcp`: `dogear upgrade`, at most once a day, started on its
-/// own and left to finish after the server, without a word on the
-/// server's stdout, where the agent reads it. One that fails is tried
-/// again the next day. Not when `DOGEAR_NO_UPDATE` is set, nor for
-/// Homebrew's binary.
+/// For `dogear mcp`: `dogear upgrade --check`, at most once a day,
+/// started on its own and left to finish after the server, without a word
+/// on the server's stdout, where the agent reads it. It installs nothing:
+/// the binary changes only when a person runs `dogear upgrade`. One that
+/// fails is tried again the next day. Not when `DOGEAR_NO_UPDATE` is set,
+/// nor for Homebrew's binary.
 pub fn check_daily() {
-    if env::var_os("DOGEAR_NO_UPDATE").is_some_and(|off| !off.is_empty()) {
+    if off() {
         return;
     }
     let Ok(exe) = exe() else { return };
@@ -198,7 +271,7 @@ pub fn check_daily() {
     if last.is_some_and(|last| now.checked_sub(last).is_some_and(|age| age < DAY)) {
         return;
     }
-    // Written first, so servers starting together start one upgrade.
+    // Written first, so servers starting together start one check.
     let written = file
         .parent()
         .map_or(Ok(()), fs::create_dir_all)
@@ -207,15 +280,15 @@ pub fn check_daily() {
         return;
     }
     let started = Command::new(&exe)
-        .arg("upgrade")
+        .args(["upgrade", "--check"])
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::null())
         .process_group(0)
         .spawn();
-    if let Ok(mut upgrade) = started {
+    if let Ok(mut check) = started {
         // Reaped when it ends, should the server still be running.
-        thread::spawn(move || upgrade.wait());
+        thread::spawn(move || check.wait());
     }
 }
 

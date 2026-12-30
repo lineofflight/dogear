@@ -6,8 +6,16 @@
 # per run's workspace, and never touches Herdr: HC_TERMINAL_ID is unset
 # and blanked for it, and so are the agents' session ids, since a
 # scaffold seeds a run's ledger before its session has one.
-# DOGEAR_NO_UPDATE keeps it from starting its daily upgrade, which could
-# replace target/debug/dogear.
+# DOGEAR_NO_UPDATE keeps it from looking for a release each day.
+#
+# The server's instructions depend on where it runs, so the suite runs
+# as one of two places, DOGEAR_EVAL_PLACE:
+#
+#   herdr (the default): every rule, as inside Herdr, where the user
+#     sees the ledger.
+#   plain: as in a plain terminal with no status line, where there is no
+#     Herdr rule, so no tab-loop case, and a reply says when it changed
+#     the ledger.
 #
 # Usage: scripts/eval.sh [claude plugin eval options...]
 #
@@ -20,6 +28,15 @@
 #
 # DOGEAR_EVAL_OUT sets the results directory.
 set -eu
+
+place=${DOGEAR_EVAL_PLACE:-herdr}
+case "$place" in
+  herdr | plain) ;;
+  *)
+    echo "DOGEAR_EVAL_PLACE is herdr or plain, not $place" >&2
+    exit 2
+    ;;
+esac
 
 root=$(cd "$(dirname "$0")/.." && pwd)
 out=${DOGEAR_EVAL_OUT:-"$root/target/evals/$(date -u +%Y-%m-%dT%H-%M-%SZ)"}
@@ -45,11 +62,22 @@ cargo build --quiet --manifest-path "$root/Cargo.toml" --bin dogear
 # upgrades itself: a scaffold gets none of this script's environment, and
 # finds it beside itself. Run as no agent session, both keep the run's
 # workspace's ledger.
+#
+# With Herdr out of reach, what makes the server send Herdr's rule is a
+# background job's folder, here one that isn't there, so it names no tab
+# and the ledger stays in its file; DOGEAR_SURFACE says the user sees it.
+# A plain terminal has neither, nor a pane to find a session by.
 mkdir -p "$work/plugin/.claude-plugin" "$work/plugin/bin"
 printf '{"name": "dogear", "version": "0.0.0"}\n' >"$work/plugin/.claude-plugin/plugin.json"
+if [ "$place" = herdr ]; then
+  where="CLAUDE_JOB_DIR='$work/no-job' DOGEAR_SURFACE=1"
+else
+  where="-u CLAUDE_JOB_DIR -u DOGEAR_SURFACE"
+fi
 cat >"$work/plugin/bin/dogear" <<EOF
 #!/bin/sh
 exec env -u CLAUDE_CODE_SESSION_ID -u ANTIGRAVITY_CONVERSATION_ID -u CODEX_THREAD_ID -u PI_SESSION_ID \\
+  -u REX_BLOCK -u TMUX_PANE -u ZELLIJ_PANE_ID $where \\
   XDG_STATE_HOME='$work/state' HC_TERMINAL_ID= HC_BIN=false DOGEAR_NO_UPDATE=1 \\
   '$root/target/debug/dogear' "\$@"
 EOF
@@ -57,6 +85,9 @@ chmod +x "$work/plugin/bin/dogear"
 printf '{"mcpServers": {"dogear": {"command": "%s", "args": ["mcp"]}}}\n' \
   "$work/plugin/bin/dogear" >"$work/plugin/.mcp.json"
 cp -R "$root/evals/cases" "$work/plugin/evals"
+if [ "$place" = plain ]; then
+  rm -rf "$work/plugin/evals/tab-loop"
+fi
 
 # The cases are this repo's own, so their scaffold scripts may run. Every
 # grader is a regex or a tool count, so no judge model is needed.
@@ -71,7 +102,7 @@ PATH="$work/plugin/bin:$PATH" claude plugin eval "$work/plugin" \
   --runs 3 --concurrency 3 --ablation none --model sonnet --threshold 1 \
   --output-dir "$out" --report "$out/report.html" \
   "$@" \
-  --allow-tools "${tool}_list" "${tool}_add" "${tool}_done" "${tool}_clear" \
+  --allow-tools "${tool}_list" "${tool}_add" "${tool}_done" \
   Read Edit 'Bash(dogear:*)' || status=$?
 
 # The exit code says only whether the eval reached its threshold. The
