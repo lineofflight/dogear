@@ -6,7 +6,7 @@
 //! before it adds anything.
 
 use crate::ledger::{self, now};
-use crate::setup::{self, PI_EXTENSION, StatusLine, on_path, same_files, say};
+use crate::setup::{self, PI_EXTENSION, REX_ACTION, StatusLine, on_path, same_files, say};
 use crate::store::{self, PANE_VARS};
 use crate::workspace::short;
 use crate::{herdr, status, upgrade};
@@ -257,20 +257,33 @@ fn herdr_mod() -> String {
     }
 }
 
-/// Rex needs nothing set up: a session there is found by the block it
-/// runs in.
+/// The action, and the block this runs in, which `dogear status` finds a
+/// session by.
 fn rex() -> String {
-    let block = env::var("REX_BLOCK")
-        .ok()
-        .filter(|id| !id.trim().is_empty());
-    match block {
-        Some(id) => format!(
-            "block {}, which dogear status finds a session by",
-            id.trim()
-        ),
-        None if on_path("rex").is_some() => {
-            "found; dogear status finds a session by REX_BLOCK there".into()
-        }
-        None => "not found".into(),
+    if !setup::rex_found() {
+        return "not found".into();
+    }
+    let (Some(init), Some(dir)) = (setup::rex_config(), setup::rex_dir()) else {
+        return "no home directory".into();
+    };
+    let file = dir.join("dogear.lua");
+    let unloaded = if setup::rex_init_loads_dogear(&init) {
+        ""
+    } else {
+        ", not loaded in init.lua"
+    };
+    let action = if herdr::is_symlink(&file) {
+        format!("action linked{unloaded}")
+    } else if same_files(&dir, &[("dogear.lua", REX_ACTION)]) {
+        format!("action installed{unloaded}")
+    } else if file.exists() {
+        "action out of date".into()
+    } else {
+        "action not installed".into()
+    };
+    let block = env::var("REX_BLOCK").unwrap_or_default();
+    match block.trim() {
+        "" => action,
+        id => format!("{action}, block {id}"),
     }
 }

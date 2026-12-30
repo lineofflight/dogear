@@ -66,8 +66,9 @@ Dogear never upgrades itself. Its MCP server looks for a release at most once a 
 - Antigravity: the MCP server, and a plugin that points the model at its instructions
 - Pi: an extension that runs the server and shows the count in the footer
 - Herdr: the mod
+- Rex: an action that opens the list, which your `init.lua` then loads (see [In Rex](#in-rex))
 
-The server tells the agent when to use it, so your `AGENTS.md` needs nothing. After `brew upgrade dogear`, run `dogear setup` again to update the plugin, the extension and the mod; `dogear upgrade` does that itself.
+The server tells the agent when to use it, so your `AGENTS.md` needs nothing. After `brew upgrade dogear`, run `dogear setup` again to update the plugin, the extension, the mod and the action; `dogear upgrade` does that itself.
 
 `dogear doctor` prints how Dogear is installed, where you see your dogears, and what each agent has.
 
@@ -150,7 +151,16 @@ zellij run --floating --close-on-exit -- dogear ui
 
 ### In Rex
 
-[`integrations/rex/dogear.lua`](integrations/rex/README.md) adds an action that opens the list in a floating layer (`rex.session.new_layer`). Enter pastes the dogear into the terminal you came from, without sending it, through `dogear ui --rex-target <block>`. Checked live in Rex 1.0.1 / Rex.app 1.0.2.
+A `dogear` action opens the list in a floating layer (`rex.session.new_layer`). Enter pastes the dogear into the terminal you came from, without sending it, through `dogear ui --rex-target <block>`. Checked live in Rex 1.0.1 / Rex.app 1.0.2.
+
+`dogear setup` installs it as `dogear.lua` beside Rex's `init.lua`, which it leaves alone. Load it there and bind a key:
+
+```lua
+require("dogear")
+rex.bind("shift+cmd+o", "dogear")
+```
+
+Then run `rex config reload`. [integrations/rex](integrations/rex/README.md) has the rest.
 
 ### In Herdr
 

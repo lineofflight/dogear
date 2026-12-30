@@ -3,7 +3,7 @@
 //! the real ones do theirs, so nothing of the user's agents, Herdr or
 //! ledgers is read or written.
 
-use dogear::setup::{AGY_FILES, CODEX_TABLE, PI_EXTENSION};
+use dogear::setup::{AGY_FILES, CODEX_TABLE, PI_EXTENSION, REX_ACTION};
 use std::collections::BTreeMap;
 use std::fs;
 use std::os::unix::fs::PermissionsExt;
@@ -16,6 +16,9 @@ const AGY_SOURCE: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/integrations/agy"
 
 /// The Pi extension's folder in this checkout.
 const PI_SOURCE: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/integrations/pi");
+
+/// The Rex action in this checkout.
+const REX_SOURCE: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/integrations/rex/dogear.lua");
 
 /// The Herdr mod in this checkout.
 const MOD_SOURCE: &str = concat!(
@@ -34,12 +37,13 @@ const XDG: [&str; 6] = [
 
 /// Where the agents keep their config, which `dogear setup` must not
 /// take from the user's environment.
-const AGENT_HOMES: [&str; 5] = [
+const AGENT_HOMES: [&str; 6] = [
     "CLAUDE_CONFIG_DIR",
     "CODEX_HOME",
     "PI_CODING_AGENT_DIR",
     "HERDR_APP_HOME",
     "HERDR_APP_BIN",
+    "REX_CONFIG",
 ];
 
 /// What names a pane, a surface or a color, which a test sets itself.
@@ -166,6 +170,7 @@ impl Env {
         env.mock("agy", AGY);
         env.mock("pi", "exit 1");
         env.mock("herdr-app", "");
+        env.mock("rex", "exit 1");
         env.mock(
             "failing-claude",
             "echo 'Error: config is locked' >&2\nexit 1",
@@ -247,6 +252,15 @@ impl Env {
 
     fn pi_extension(&self) -> PathBuf {
         self.home().join(".pi/agent/extensions/dogear.ts")
+    }
+
+    /// Rex's config directory.
+    fn rex_dir(&self) -> PathBuf {
+        self.home().join(".config/rex")
+    }
+
+    fn rex_action(&self) -> PathBuf {
+        self.rex_dir().join("dogear.lua")
     }
 
     fn herdr_home(&self) -> PathBuf {
@@ -352,6 +366,8 @@ fn snapshot(dir: &Path) -> BTreeMap<PathBuf, Vec<u8>> {
 
 const HERDR_SET_UP: &str = r#"Herdr: set up; open it once on each layout you use: herdr-app do mod.open '{"name":"dogear"}'"#;
 
+const REX_SET_UP: &str = r#"Rex: set up; add require("dogear") and rex.bind("shift+cmd+o", "dogear") to init.lua, then run: rex config reload"#;
+
 /// The server as `dogear setup` registers it, in the mock's file.
 const AGY_SERVER: &str = "dogear enabled dogear mcp\n";
 
@@ -431,19 +447,19 @@ fn nothing_found_changes_nothing() {
     let env = Env::new();
     assert_eq!(
         env.ok(),
-        "Claude Code: not found\nCodex: not found\nAntigravity: not found\nPi: not found\nHerdr: not found\n"
+        "Claude Code: not found\nCodex: not found\nAntigravity: not found\nPi: not found\nHerdr: not found\nRex: not found\n"
     );
     assert!(snapshot(&env.home()).is_empty());
     assert!(snapshot(&env.path("tmp")).is_empty());
 }
 
 #[test]
-fn sets_up_each_agent_found_and_herdr() {
-    let env = Env::with(&["claude", "codex", "agy", "pi", "herdr-app"]);
+fn sets_up_each_agent_found_herdr_and_rex() {
+    let env = Env::with(&["claude", "codex", "agy", "pi", "herdr-app", "rex"]);
     assert_eq!(
         env.ok(),
         format!(
-            "Claude Code: set up\nCodex: set up\nAntigravity: set up\nPi: set up\n{HERDR_SET_UP}\n"
+            "Claude Code: set up\nCodex: set up\nAntigravity: set up\nPi: set up\n{HERDR_SET_UP}\n{REX_SET_UP}\n"
         )
     );
     assert_eq!(
@@ -474,6 +490,8 @@ fn sets_up_each_agent_found_and_herdr() {
         "left the plugin it installed from behind"
     );
     assert_pi_installed(&env);
+    assert_rex_installed(&env);
+    assert!(env.calls("rex").is_empty());
     assert_mod_installed(&env);
     assert_eq!(
         env.calls("herdr-app"),
@@ -492,14 +510,14 @@ fn the_codex_table_is_the_readme_s() {
 
 #[test]
 fn a_second_run_changes_nothing() {
-    let env = Env::with(&["claude", "codex", "agy", "pi", "herdr-app"]);
+    let env = Env::with(&["claude", "codex", "agy", "pi", "herdr-app", "rex"]);
     env.ok();
     let before = snapshot(&env.home());
     let calls = |env: &Env| ["agy", "codex", "herdr-app"].map(|name| env.calls(name).len());
     let called = calls(&env);
     assert_eq!(
         env.ok(),
-        "Claude Code: already set up\nCodex: already set up\nAntigravity: already set up\nPi: already set up\nHerdr: already set up\n"
+        "Claude Code: already set up\nCodex: already set up\nAntigravity: already set up\nPi: already set up\nHerdr: already set up\nRex: already set up\n"
     );
     assert_eq!(snapshot(&env.home()), before);
     // agy's two lists, codex's one, and no check.
@@ -656,17 +674,17 @@ fn doctor_says_how_each_agent_is_set_up_and_changes_nothing() {
     );
     assert!(snapshot(&env.home()).is_empty());
 
-    let env = Env::with(&["claude", "codex", "agy", "pi", "herdr-app"]);
+    let env = Env::with(&["claude", "codex", "agy", "pi", "herdr-app", "rex"]);
     assert_eq!(
         env.doctor(),
-        "Claude Code: server not registered, no status line\nCodex: server not registered\nAntigravity: server not registered, plugin not installed\nPi: extension not installed\nHerdr: mod not installed\nRex: not found\n"
+        "Claude Code: server not registered, no status line\nCodex: server not registered\nAntigravity: server not registered, plugin not installed\nPi: extension not installed\nHerdr: mod not installed\nRex: action not installed\n"
     );
     assert!(snapshot(&env.home()).is_empty());
     env.ok();
     let before = snapshot(&env.home());
     assert_eq!(
         env.doctor(),
-        "Claude Code: server registered, status line set\nCodex: server registered\nAntigravity: server registered, plugin enabled\nPi: extension installed\nHerdr: mod installed\nRex: not found\n"
+        "Claude Code: server registered, status line set\nCodex: server registered\nAntigravity: server registered, plugin enabled\nPi: extension installed\nHerdr: mod installed\nRex: action installed, not loaded in init.lua\n"
     );
     assert_eq!(snapshot(&env.home()), before);
     assert!(env.calls("hc").is_empty());
@@ -747,7 +765,7 @@ fn doctor_says_what_this_install_is_and_where_it_stands() {
     let rex = env.dogear(&["doctor"]).env("REX_BLOCK", "b7").output();
     assert!(
         String::from_utf8_lossy(&rex.unwrap().stdout)
-            .ends_with("Rex: block b7, which dogear status finds a session by\n")
+            .ends_with("Rex: action not installed, block b7\n")
     );
 
     // Inside Herdr, the tab is where dogears show, and Herdr isn't asked.
@@ -844,7 +862,7 @@ fn codex_puts_back_a_config_it_cannot_read_after() {
     assert_eq!(fs::read_to_string(env.codex_config()).unwrap(), config);
     assert_eq!(
         String::from_utf8_lossy(&out.stdout),
-        "Claude Code: set up\nAntigravity: set up\nPi: not found\nHerdr: not found\n"
+        "Claude Code: set up\nAntigravity: set up\nPi: not found\nHerdr: not found\nRex: not found\n"
     );
 }
 
@@ -860,7 +878,9 @@ fn a_target_that_fails_leaves_the_rest_set_up() {
     );
     assert_eq!(
         String::from_utf8_lossy(&out.stdout),
-        format!("Codex: set up\nAntigravity: set up\nPi: not found\n{HERDR_SET_UP}\n")
+        format!(
+            "Codex: set up\nAntigravity: set up\nPi: not found\n{HERDR_SET_UP}\nRex: not found\n"
+        )
     );
 }
 
@@ -1035,7 +1055,10 @@ fn pi_points_out_a_dogear_server_in_mcp_json_and_leaves_it() {
 fn herdr_is_found_by_its_home_alone() {
     let env = Env::new();
     fs::create_dir_all(env.herdr_home()).unwrap();
-    assert!(env.ok().ends_with(&format!("{HERDR_SET_UP}\n")));
+    assert!(
+        env.ok()
+            .ends_with(&format!("{HERDR_SET_UP}\nRex: not found\n"))
+    );
     assert_mod_installed(&env);
     assert!(env.calls("herdr-app").is_empty());
 }
@@ -1048,7 +1071,7 @@ fn herdr_leaves_a_linked_mod_alone() {
     fs::write(checkout.join("main.js"), "the checkout's").unwrap();
     fs::create_dir_all(env.mod_dir().parent().unwrap()).unwrap();
     std::os::unix::fs::symlink(&checkout, env.mod_dir()).unwrap();
-    assert!(env.ok().ends_with("Herdr: already set up\n"));
+    assert!(env.ok().contains("\nHerdr: already set up\n"));
     assert_eq!(fs::read_link(env.mod_dir()).unwrap(), checkout);
     assert_eq!(
         fs::read_to_string(checkout.join("main.js")).unwrap(),
@@ -1073,6 +1096,169 @@ fn herdr_reports_a_failed_check() {
     );
 }
 
+/// The checkout's action, and nothing else in the folder.
+fn assert_rex_installed(env: &Env) {
+    assert_eq!(
+        snapshot(&env.rex_dir()),
+        BTreeMap::from([(env.rex_action(), fs::read(REX_SOURCE).unwrap())])
+    );
+}
+
+/// What `dogear doctor` says of Rex, with `vars` set.
+fn rex_state(env: &Env, vars: &[(&str, &Path)]) -> String {
+    let out = env
+        .dogear(&["doctor"])
+        .envs(vars.iter().copied())
+        .output()
+        .unwrap();
+    let text = String::from_utf8(out.stdout).unwrap();
+    let line = text.lines().find_map(|line| line.strip_prefix("Rex: "));
+    line.unwrap().to_string()
+}
+
+#[test]
+fn rex_is_found_on_path_by_its_block_or_by_its_config() {
+    let on_path = Env::with(&["rex"]);
+    assert!(on_path.ok().ends_with(&format!("\n{REX_SET_UP}\n")));
+    assert_rex_installed(&on_path);
+    assert!(on_path.calls("rex").is_empty());
+
+    let in_block = Env::new();
+    let out = in_block
+        .command(&[])
+        .env("REX_BLOCK", "block:b7")
+        .output()
+        .unwrap();
+    assert!(String::from_utf8_lossy(&out.stdout).ends_with(&format!("\n{REX_SET_UP}\n")));
+    assert_rex_installed(&in_block);
+
+    let empty_block = Env::new();
+    let out = empty_block
+        .command(&[])
+        .env("REX_BLOCK", "")
+        .output()
+        .unwrap();
+    assert!(String::from_utf8_lossy(&out.stdout).ends_with("\nRex: not found\n"));
+
+    let configured = Env::new();
+    fs::create_dir_all(configured.rex_dir()).unwrap();
+    assert!(configured.ok().ends_with(&format!("\n{REX_SET_UP}\n")));
+    assert_rex_installed(&configured);
+}
+
+#[test]
+fn rex_keeps_its_init_lua_and_a_second_run_changes_nothing() {
+    let env = Env::with(&["rex"]);
+    let init = env.rex_dir().join("init.lua");
+    fs::create_dir_all(env.rex_dir()).unwrap();
+    fs::write(&init, "-- mine\n").unwrap();
+    env.ok();
+    let before = snapshot(&env.home());
+    assert_eq!(before[&init], b"-- mine\n");
+    assert!(env.ok().ends_with("\nRex: already set up\n"));
+    assert_eq!(snapshot(&env.home()), before);
+
+    // One from another version is replaced.
+    fs::write(env.rex_action(), "-- an older action").unwrap();
+    assert!(env.ok().ends_with(&format!("\n{REX_SET_UP}\n")));
+    assert_eq!(snapshot(&env.home()), before);
+}
+
+#[test]
+fn rex_leaves_a_linked_action_alone() {
+    let env = Env::with(&["rex"]);
+    let checkout = env.path("checkout.lua");
+    fs::write(&checkout, "-- the checkout's").unwrap();
+    fs::create_dir_all(env.rex_dir()).unwrap();
+    std::os::unix::fs::symlink(&checkout, env.rex_action()).unwrap();
+    assert!(env.ok().ends_with("\nRex: already set up\n"));
+    refresh(&env);
+    assert_eq!(fs::read_link(env.rex_action()).unwrap(), checkout);
+    assert_eq!(fs::read_to_string(checkout).unwrap(), "-- the checkout's");
+    assert_eq!(
+        rex_state(&env, &[]),
+        "action linked, not loaded in init.lua"
+    );
+    fs::write(env.rex_dir().join("init.lua"), "require('dogear')\n").unwrap();
+    assert_eq!(rex_state(&env, &[]), "action linked");
+}
+
+#[test]
+fn rex_goes_beside_the_config_rex_reads() {
+    let env = Env::with(&["rex"]);
+    let (xdg, own) = (env.path("xdg"), env.path("own/rex.lua"));
+    let both = [("XDG_CONFIG_HOME", &*xdg), ("REX_CONFIG", &*own)];
+    // REX_CONFIG wins, and either empty counts as unset.
+    let empty = [
+        ("XDG_CONFIG_HOME", Path::new("")),
+        ("REX_CONFIG", Path::new("")),
+    ];
+    for (vars, dir) in [
+        (&both[..1], xdg.join("rex")),
+        (&both[..], env.path("own")),
+        (&empty[..], env.rex_dir()),
+    ] {
+        assert_eq!(rex_state(&env, vars), "action not installed");
+        let set_up = |args: &[&str]| {
+            let out = env
+                .command(args)
+                .envs(vars.iter().copied())
+                .output()
+                .unwrap();
+            assert!(out.status.success(), "{}", stderr(&out));
+        };
+        set_up(&[]);
+        let action = dir.join("dogear.lua");
+        assert_eq!(fs::read_to_string(&action).unwrap(), REX_ACTION);
+        fs::write(&action, "-- an older action").unwrap();
+        set_up(&["--refresh"]);
+        assert_eq!(fs::read_to_string(&action).unwrap(), REX_ACTION);
+        assert_eq!(
+            rex_state(&env, vars),
+            "action installed, not loaded in init.lua"
+        );
+    }
+    // The config Rex reads is the one that has to load it.
+    fs::write(&own, "require \"dogear\"\n").unwrap();
+    assert_eq!(rex_state(&env, &both), "action installed");
+}
+
+#[test]
+fn doctor_says_how_rex_is_set_up() {
+    let env = Env::new();
+    assert_eq!(rex_state(&env, &[]), "not found");
+    let block = [("REX_BLOCK", Path::new("block:b7"))];
+    assert_eq!(
+        rex_state(&env, &block),
+        "action not installed, block block:b7"
+    );
+    fs::create_dir_all(env.rex_dir()).unwrap();
+    assert_eq!(rex_state(&env, &[]), "action not installed");
+    fs::write(env.rex_action(), "-- an older action").unwrap();
+    assert_eq!(rex_state(&env, &[]), "action out of date");
+    env.ok();
+    let init = env.rex_dir().join("init.lua");
+    for (text, loaded) in [
+        ("", false),
+        ("require(\"dogear_poc\")\n", false),
+        ("-- require(\"dogear\")\n", false),
+        ("rex.bind(\"a\", \"b\") -- require(\"dogear\")\n", false),
+        ("-- mine\nrequire(\"dogear\")\n", true),
+        ("require('dogear')\n", true),
+        ("require \"dogear\"\n", true),
+        ("  require 'dogear' -- the ledger\n", true),
+    ] {
+        fs::write(&init, text).unwrap();
+        let state = if loaded {
+            "action installed"
+        } else {
+            "action installed, not loaded in init.lua"
+        };
+        assert_eq!(rex_state(&env, &[]), state, "{text:?}");
+    }
+    assert_eq!(rex_state(&env, &block), "action installed, block block:b7");
+}
+
 /// `dogear setup --refresh`, as `dogear upgrade` runs it with the new
 /// binary, having succeeded without a word.
 fn refresh(env: &Env) {
@@ -1088,8 +1274,9 @@ fn refresh(env: &Env) {
 
 #[test]
 fn a_refresh_adds_dogear_nowhere() {
-    let env = Env::with(&["claude", "codex", "agy", "pi", "herdr-app"]);
+    let env = Env::with(&["claude", "codex", "agy", "pi", "herdr-app", "rex"]);
     fs::create_dir_all(env.herdr_home()).unwrap();
+    fs::create_dir_all(env.rex_dir()).unwrap();
     refresh(&env);
     assert!(snapshot(&env.home()).is_empty());
     assert!(snapshot(&env.path("tmp")).is_empty());
@@ -1100,8 +1287,8 @@ fn a_refresh_adds_dogear_nowhere() {
 }
 
 #[test]
-fn a_refresh_updates_the_installed_mod_plugin_and_extension() {
-    let env = Env::with(&["claude", "codex", "agy", "pi", "herdr-app"]);
+fn a_refresh_updates_the_installed_mod_plugin_extension_and_action() {
+    let env = Env::with(&["claude", "codex", "agy", "pi", "herdr-app", "rex"]);
     env.ok();
     fs::write(env.mod_dir().join("main.js"), "an older mod").unwrap();
     fs::write(
@@ -1110,12 +1297,14 @@ fn a_refresh_updates_the_installed_mod_plugin_and_extension() {
     )
     .unwrap();
     fs::write(env.pi_extension(), "an older extension").unwrap();
+    fs::write(env.rex_action(), "-- an older action").unwrap();
     let calls = |env: &Env| ["claude", "codex", "agy", "herdr-app"].map(|name| env.calls(name));
     let before = calls(&env);
     refresh(&env);
     assert_mod_installed(&env);
     assert_agy_installed(&env);
     assert_pi_installed(&env);
+    assert_rex_installed(&env);
     let [claude, codex, agy, herdr] = calls(&env);
     assert_eq!([&claude, &codex], [&before[0], &before[1]]);
     let agy = &agy[before[2].len()..];
@@ -1141,6 +1330,15 @@ fn a_refresh_leaves_a_removed_pi_extension_off() {
     fs::remove_file(env.pi_extension()).unwrap();
     refresh(&env);
     assert!(!env.pi_extension().exists());
+}
+
+#[test]
+fn a_refresh_leaves_a_removed_rex_action_off() {
+    let env = Env::with(&["rex"]);
+    env.ok();
+    fs::remove_file(env.rex_action()).unwrap();
+    refresh(&env);
+    assert!(!env.rex_action().exists());
 }
 
 #[test]
@@ -1202,7 +1400,7 @@ fn a_refresh_says_what_failed() {
 
 #[test]
 fn setup_never_touches_ledgers_or_hc() {
-    let env = Env::with(&["claude", "codex", "agy", "pi", "herdr-app"]);
+    let env = Env::with(&["claude", "codex", "agy", "pi", "herdr-app", "rex"]);
     let out = env
         .command(&[])
         .env("HC_TERMINAL_ID", "t8k")

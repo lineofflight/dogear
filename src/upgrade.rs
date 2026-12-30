@@ -1,9 +1,10 @@
 //! `dogear upgrade`: the latest release, when it is newer than this
 //! binary, installed over it by the installer built in, `docs/install.sh`,
 //! and the new binary's `dogear setup --refresh` then run to update the
-//! Herdr mod, the Antigravity plugin and the Pi extension where they're
-//! installed. A binary Homebrew installed is left to Homebrew. Only a
-//! person upgrades: `dogear mcp` never downloads or replaces the binary.
+//! Herdr mod, the Antigravity plugin, the Pi extension and the Rex action
+//! where they're installed. A binary Homebrew installed is left to
+//! Homebrew. Only a person upgrades: `dogear mcp` never downloads or
+//! replaces the binary.
 //! At most once a day it starts `dogear upgrade --check` in the
 //! background, which looks up the latest release and leaves a newer one's
 //! tag in `update-available` in the state directory, for `dogear doctor`

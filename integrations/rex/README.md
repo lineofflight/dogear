@@ -4,14 +4,9 @@
 
 ## Install
 
-Install `dogear` first (see the [main README](../../README.md)). Then copy the file beside Rex's `init.lua`, from a Dogear checkout:
+Install `dogear` first (see the [main README](../../README.md)). Then `dogear setup` puts `dogear.lua` beside Rex's `init.lua`, in `~/.config/rex` unless `REX_CONFIG` or `XDG_CONFIG_HOME` says otherwise, and `dogear upgrade` keeps it current. Neither touches `init.lua`.
 
-```sh
-mkdir -p ~/.config/rex
-cp integrations/rex/dogear.lua ~/.config/rex/
-```
-
-Load it in `~/.config/rex/init.lua`, and bind a key:
+Load it in `init.lua`, and bind a key:
 
 ```lua
 require("dogear")
@@ -25,7 +20,16 @@ rex config check
 rex config reload
 ```
 
-With `XDG_CONFIG_HOME` set, both files go in `rex/` there.
+`dogear doctor` says whether the action is installed and `init.lua` loads it.
+
+To install it by hand instead, from a Dogear checkout:
+
+```sh
+mkdir -p ~/.config/rex
+cp integrations/rex/dogear.lua ~/.config/rex/
+```
+
+`dogear setup` and upgrades overwrite the file, but leave a symlink alone.
 
 The action is also in the command palette, as "Dogear: Show", and runs from a shell with `rex do dogear`. To see every workspace's dogears, bind it with an argument:
 
@@ -33,7 +37,7 @@ The action is also in the command palette, as "Dogear: Show", and runs from a sh
 rex.bind("shift+alt+cmd+o", "dogear", { all = true })
 ```
 
-The floating pane runs `dogear` with your login shell's `PATH`, with `~/.local/bin` in front. If it stays open and says `dogear` isn't found, add its directory to `path_prepend` in `dogear.lua`.
+The floating pane runs `dogear` with your login shell's `PATH`, with `~/.local/bin` in front. If it stays open and says `dogear` isn't found, add its directory to `path_prepend` in a copy of `dogear.lua` kept elsewhere, and link that in, so an upgrade doesn't overwrite it.
 
 ## Without the action
 

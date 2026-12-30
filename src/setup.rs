@@ -1,10 +1,11 @@
 //! `dogear setup`: adds Dogear to each agent on PATH, Claude Code, Codex,
-//! Antigravity and Pi, and the Herdr mod when Herdr is here, one line each.
-//! Claude Code also gets `dogear status` as its status line, unless it has
-//! one. Run again, it changes nothing. A target that fails says why, and the
-//! rest still run. `dogear setup --refresh`, which `dogear upgrade` runs
-//! with the new binary, updates only the mod, the Antigravity plugin and
-//! the Pi extension, where they're installed.
+//! Antigravity and Pi, the Herdr mod when Herdr is here, and the Rex action
+//! when Rex is, one line each. Claude Code also gets `dogear status` as its
+//! status line, unless it has one. Run again, it changes nothing. A target
+//! that fails says why, and the rest still run. `dogear setup --refresh`,
+//! which `dogear upgrade` runs with the new binary, updates only the mod,
+//! the Antigravity plugin, the Pi extension and the Rex action, where
+//! they're installed.
 
 use crate::herdr;
 use serde_json::Value;
@@ -62,9 +63,13 @@ const STATUS: &str = "dogear status";
 /// registers the server with the session's id.
 pub const PI_EXTENSION: &str = include_str!("../integrations/pi/dogear.ts");
 
+/// The Rex action, as `integrations/rex/dogear.lua` has it, which opens
+/// the dogears over the window once `init.lua` loads it.
+pub const REX_ACTION: &str = include_str!("../integrations/rex/dogear.lua");
+
 type Target = (&'static str, fn() -> Result<Outcome, String>, &'static str);
 
-const TARGETS: [Target; 5] = [
+const TARGETS: [Target; 6] = [
     ("Claude Code", claude, ""),
     ("Codex", codex, ""),
     ("Antigravity", || agy(Mode::Setup), ""),
@@ -73,6 +78,11 @@ const TARGETS: [Target; 5] = [
         "Herdr",
         || herdr::setup(Mode::Setup),
         r#"; open it once on each layout you use: herdr-app do mod.open '{"name":"dogear"}'"#,
+    ),
+    (
+        "Rex",
+        || rex(Mode::Setup),
+        r#"; add require("dogear") and rex.bind("shift+cmd+o", "dogear") to init.lua, then run: rex config reload"#,
     ),
 ];
 
@@ -93,16 +103,18 @@ pub fn run() -> bool {
     ok
 }
 
-/// Updates the Antigravity plugin, the Pi extension and the Herdr mod
-/// where they're installed, to this binary's, saying nothing but what
-/// failed; false if any did. Claude Code and Codex only point at
-/// `dogear mcp`, so they need nothing. The live mod isn't reloaded: Herdr
-/// loads the new files the next time it opens it.
+/// Updates the Antigravity plugin, the Pi extension, the Herdr mod and the
+/// Rex action where they're installed, to this binary's, saying nothing but
+/// what failed; false if any did. Claude Code and Codex only point at
+/// `dogear mcp`, so they need nothing. Nothing live is reloaded: Herdr
+/// loads the new files the next time it opens the mod, and Rex the next
+/// time it reads its config.
 pub fn refresh() -> bool {
     let agy = agy(Mode::Refresh).map_err(|e| eprintln!("Antigravity: failed: {e}"));
     let pi = pi(Mode::Refresh).map_err(|e| eprintln!("Pi: failed: {e}"));
     let herdr = herdr::setup(Mode::Refresh).map_err(|e| eprintln!("Herdr: failed: {e}"));
-    agy.is_ok() && pi.is_ok() && herdr.is_ok()
+    let rex = rex(Mode::Refresh).map_err(|e| eprintln!("Rex: failed: {e}"));
+    agy.is_ok() && pi.is_ok() && herdr.is_ok() && rex.is_ok()
 }
 
 /// Prints a line to stdout, a reader that went away aside.
@@ -493,4 +505,74 @@ pub(crate) fn has_dogear_server(config: &Path) -> bool {
         .ok()
         .and_then(|text| serde_json::from_slice::<Value>(&text).ok())
         .is_some_and(|config| config["mcpServers"]["dogear"].is_object())
+}
+
+/// Rex: the action built in, beside its `init.lua`, unless the one there is
+/// the same or a link, most likely to a checkout, which is left alone. A
+/// refresh updates only a file already there. `init.lua`, which has to load
+/// it, is the user's to change.
+fn rex(mode: Mode) -> Result<Outcome, String> {
+    if mode == Mode::Setup && !rex_found() {
+        return Ok(Outcome::NotFound);
+    }
+    let dir = rex_dir().ok_or("no home directory to find Rex's config in")?;
+    let name = "dogear.lua";
+    let file = dir.join(name);
+    if mode == Mode::Refresh && fs::symlink_metadata(&file).is_err() {
+        return Ok(Outcome::NotFound);
+    }
+    if herdr::is_symlink(&file) || same_files(&dir, &[(name, REX_ACTION)]) {
+        return Ok(Outcome::AlreadySetUp);
+    }
+    fs::create_dir_all(&dir)
+        .and_then(|()| herdr::write(&dir, name, REX_ACTION))
+        .map_err(|e| format!("can't write {}: {e}", file.display()))?;
+    Ok(Outcome::SetUp)
+}
+
+/// Whether Rex is here: on PATH, around this command, or by its config
+/// directory.
+pub(crate) fn rex_found() -> bool {
+    on_path("rex").is_some()
+        || env::var_os("REX_BLOCK").is_some_and(|id| !id.is_empty())
+        || rex_dir().is_some_and(|dir| dir.exists())
+}
+
+/// Rex's config file, where `rex config` looks for it: `$REX_CONFIG`, else
+/// `rex/init.lua` in `$XDG_CONFIG_HOME` or `~/.config`.
+pub(crate) fn rex_config() -> Option<PathBuf> {
+    let set = |var| {
+        env::var_os(var)
+            .filter(|path| !path.is_empty())
+            .map(PathBuf::from)
+    };
+    set("REX_CONFIG").or_else(|| {
+        set("XDG_CONFIG_HOME")
+            .or_else(|| env::home_dir().map(|home| home.join(".config")))
+            .map(|config| config.join("rex").join("init.lua"))
+    })
+}
+
+/// The directory of Rex's config file, where it finds what that requires.
+pub(crate) fn rex_dir() -> Option<PathBuf> {
+    rex_config()?.parent().map(Path::to_path_buf)
+}
+
+/// Whether the Rex config at `init` requires `dogear` on a line that isn't
+/// commented out; false if it can't be read.
+pub(crate) fn rex_init_loads_dogear(init: &Path) -> bool {
+    fs::read_to_string(init).is_ok_and(|text| {
+        text.lines().any(|line| {
+            let code = line.split("--").next().unwrap_or_default();
+            let code: String = code.split_whitespace().collect();
+            [
+                r#"require("dogear")"#,
+                "require('dogear')",
+                r#"require"dogear""#,
+                "require'dogear'",
+            ]
+            .iter()
+            .any(|call| code.contains(call))
+        })
+    })
 }

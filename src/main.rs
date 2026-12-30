@@ -39,7 +39,7 @@ Commands:
   instructions               Print what mcp tells an agent here
   doctor                     Print how Dogear is installed and set up here
   mcp                        Serve list, add and done as MCP tools over stdio
-  setup                      Add Dogear to the agents found here, and the Herdr mod
+  setup                      Add Dogear to the agents found here, Herdr and Rex
   upgrade                    Install the latest release
   upgrade --check            Look for one and install nothing, as mcp does daily
   herdr install              Install or update the Herdr mod
