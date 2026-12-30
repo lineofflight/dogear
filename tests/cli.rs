@@ -453,3 +453,12 @@ while select.select([ours], [], [], 0.2)[0]:
         stdout(&out)
     }
 }
+
+#[test]
+fn version_flags_print_the_version() {
+    let env = Env::new();
+    for flag in ["-V", "--version"] {
+        let expected = format!("dogear {}\n", env!("CARGO_PKG_VERSION"));
+        assert_eq!(env.ok(None, &[flag]), expected);
+    }
+}
