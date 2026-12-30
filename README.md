@@ -150,7 +150,7 @@ zellij run --floating --close-on-exit -- dogear ui
 
 ### In Rex
 
-[`integrations/rex/dogear.lua`](integrations/rex/README.md) adds an action that opens the list in a split. Enter pastes the dogear into the terminal you came from, without sending it, through `dogear ui --rex-target <block>`. Rex 1.0.1 loads the action, but it hasn't been run in a live Rex yet.
+[`integrations/rex/dogear.lua`](integrations/rex/README.md) adds an action that opens the list in a floating layer (`rex.session.new_layer`). Enter pastes the dogear into the terminal you came from, without sending it, through `dogear ui --rex-target <block>`. Checked live in Rex 1.0.1 / Rex.app 1.0.2.
 
 ### In Herdr
 
