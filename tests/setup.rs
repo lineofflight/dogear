@@ -125,7 +125,7 @@ case "$1 $2" in
     if [ -d "$plugins/dogear" ]; then
       enabled=false
       [ ! -e "$plugins/.dogear-enabled" ] || enabled=true
-      printf '[{"name":"dogear","enabled":%s,"version":"0.1.0","path":"%s"}]\n' "$enabled" "$plugins/dogear"
+      printf '[{"name":"dogear","enabled":%s,"version":"0.2.0","path":"%s"}]\n' "$enabled" "$plugins/dogear"
     else
       echo '[]'
     fi

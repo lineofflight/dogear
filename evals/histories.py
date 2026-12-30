@@ -47,6 +47,10 @@ HISTORIES = {
         ("user", LINT_ASK),
         ("assistant", LINT_QUESTION),
     ],
+    "no-surface-reply": [
+        ("user", LINT_ASK),
+        ("assistant", LINT_QUESTION),
+    ],
     "parked-idea": [
         ("user", "We should add evals for the date parser at some point."),
         (
