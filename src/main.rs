@@ -49,6 +49,7 @@ Options:
   --terminal <id>            Use that Herdr terminal's ledger, to hand a loop over
   --session <id-prefix>      Use the ledger of that session in this workspace
   -h, --help                 Print this help
+  -V, --version              Print the version
 ";
 
 fn main() -> ExitCode {
@@ -277,6 +278,9 @@ fn run(argv: &[String]) -> u8 {
             (&mut session, named)
         } else if arg == "-h" || arg == "--help" {
             print(&format!("{USAGE}\n{HELP}"));
+            return 0;
+        } else if arg == "-V" || arg == "--version" {
+            print(concat!("dogear ", env!("CARGO_PKG_VERSION"), "\n"));
             return 0;
         } else {
             break;
