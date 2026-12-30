@@ -61,6 +61,20 @@ fail() {
   exit 1
 }
 
+# The texts of the loops `list --json` prints, as a JSON array. The binary
+# prints each loop as an object, with its id and when it was added.
+texts() {
+  "$BIN" "$@" list --json | python3 -c '
+import json, sys
+print(json.dumps([entry["t"] for entry in json.load(sys.stdin)], ensure_ascii=False))'
+}
+
+# A list as the prototype printed it: the binary puts each loop's id
+# after its number, and its age after its text.
+numbered() {
+  "$BIN" list | sed -E 's/^([0-9]+\. )\[[0-9a-f]{4}\] /\1/; s/ \((now|[0-9]+[mhd])\)$//'
+}
+
 # 1. Missing HC_TERMINAL_ID without --terminal lists the workspace's own, empty
 set +e
 err_out="$(env -u HC_TERMINAL_ID "$BIN" list 2>&1)"
@@ -80,7 +94,7 @@ export HC_TERMINAL_ID="t8k"
 "$BIN" add "download hans's homework?" >/dev/null
 "$BIN" add $'Line one\n  line two  ' >/dev/null
 
-json_out="$("$BIN" list --json)"
+json_out="$(texts)"
 python3 - "$json_out" <<'PY'
 import json, sys
 items = json.loads(sys.argv[1])
@@ -92,14 +106,14 @@ expected = [
 assert items == expected, f"got {items!r}, expected {expected!r}"
 PY
 
-list_out="$("$BIN" list)"
+list_out="$(numbered)"
 [[ "$list_out" == *"1. Download Hans's homework?"* ]] || fail "missing item 1 in list: $list_out"
 [[ "$list_out" == *"2. Positioning: tier=paid, \"pro\", Raphaëlstraat #1265"* ]] || fail "missing item 2 in list"
 [[ "$list_out" == *"3. Line one line two"* ]] || fail "missing item 3 in list"
 
 # 4. Done by 1-based index
 "$BIN" done 1 >/dev/null
-python3 - "$("$BIN" list --json)" <<'PY'
+python3 - "$(texts)" <<'PY'
 import json, sys
 items = json.loads(sys.argv[1])
 assert len(items) == 2 and items[0].startswith("Positioning:"), items
@@ -107,7 +121,7 @@ PY
 
 # 5. Done by case-insensitive substring
 "$BIN" done "raphaëlstraat" >/dev/null
-[[ "$("$BIN" list --json)" == '["Line one line two"]' ]] || fail "substring done failed"
+[[ "$(texts)" == '["Line one line two"]' ]] || fail "substring done failed"
 
 # 6. Removing last item deletes herdr.dogear label completely
 "$BIN" done 1 >/dev/null
@@ -126,11 +140,11 @@ json.dump(state, open(sys.argv[1], "w"))
 PY
 [[ "$("$BIN" list)" == "" ]] || fail "corrupt label should degrade to empty list"
 "$BIN" add "Fresh item" >/dev/null
-[[ "$("$BIN" list --json)" == '["Fresh item"]' ]] || fail "corrupt label recovery on add failed"
+[[ "$(texts)" == '["Fresh item"]' ]] || fail "corrupt label recovery on add failed"
 
 # 8. --terminal flag and clear
 "$BIN" --terminal rig/t3 add "Remote loop" >/dev/null
-[[ "$("$BIN" --terminal rig/t3 list --json)" == '["Remote loop"]' ]] || fail "--terminal add/list failed"
+[[ "$(texts --terminal rig/t3)" == '["Remote loop"]' ]] || fail "--terminal add/list failed"
 "$BIN" clear >/dev/null
 python3 - "$STATE_FILE" <<'PY'
 import json, sys

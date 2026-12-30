@@ -1,9 +1,12 @@
 //! `dogear mcp` over real stdio, line by line as an agent speaks to it.
+//! What `call` returns has each loop's id and age taken off, as
+//! `common::plain` does; `call_raw` returns a tool's text as it is.
 
 mod common;
 
-use common::{Env, Process, proc_start};
+use common::{Env, Process, plain, proc_start};
 use serde_json::{Value, json};
+use std::fs;
 use std::io::{BufRead, BufReader, Write};
 use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
 
@@ -148,7 +151,15 @@ impl Server {
     }
 
     /// The result of `method`, skipping any notification before it.
-    fn request(&mut self, method: &str, mut params: Value) -> Value {
+    fn request(&mut self, method: &str, params: Value) -> Value {
+        let message = self.request_raw(method, params);
+        assert!(message.get("error").is_none(), "{message}");
+        message["result"].clone()
+    }
+
+    /// The answer to `method`, an error included, skipping any
+    /// notification before it.
+    fn request_raw(&mut self, method: &str, mut params: Value) -> Value {
         let id = self.next;
         self.next += 1;
         for (name, value) in self.meta.as_object().unwrap() {
@@ -163,8 +174,7 @@ impl Server {
             );
             let message: Value = serde_json::from_str(&line).unwrap();
             if message["id"] == id {
-                assert!(message.get("error").is_none(), "{message}");
-                return message["result"].clone();
+                return message;
             }
         }
     }
@@ -180,8 +190,18 @@ impl Server {
             "tools/call",
             json!({ "name": tool, "arguments": arguments, "_meta": meta }),
         );
-        let text = result["content"][0]["text"].as_str().unwrap().to_string();
-        (text, result["isError"] == true)
+        let text = result["content"][0]["text"].as_str().unwrap();
+        (plain(text), result["isError"] == true)
+    }
+
+    /// A tool's text as it is, having succeeded.
+    fn call_raw(&mut self, tool: &str, arguments: Value) -> String {
+        let result = self.request(
+            "tools/call",
+            json!({ "name": tool, "arguments": arguments }),
+        );
+        assert_ne!(result["isError"], true, "{result}");
+        result["content"][0]["text"].as_str().unwrap().to_string()
     }
 
     /// Returns once the server has answered another request, by when it
@@ -213,50 +233,289 @@ impl Drop for Server {
     }
 }
 
+/// The rules the evals hold the instructions to, wherever they're sent.
+const RULES: [&str; 12] = [
+    "Never add an ask you're working on now, or anything the user first hears of in your reply (a question it asks, what an agent's message just brought, a decision on that)",
+    "An idea or tangent parked for later in this turn, by the user (\"at some point\", \"let's park that\") or by you in your reply, goes in that same turn: `list`, then `add`, before you reply",
+    "Leave out what the user keeps for themselves (\"I'll say when\")",
+    "At the start of each new turn, look back to your last reply to the user, past any agent or background messages since",
+    "and at your answers to those. If any of them left an unanswered question, pending choice, parked idea, or follow-up you put off",
+    "with the user's message on something else or an agent or background message arriving before the user replied, record it immediately: `list`, then `add`, before any other tool call or any text",
+    "if these tools must be loaded, load them on their own, not alongside another tool, then `list`, then `add`, and only then start on the user's message",
+    "until the user says they're on it, done with it, or dropping it",
+    "Check current loops with `list` before updating, so items dismissed in the UI stay dropped",
+    "Treat a task you handed the user to do outside the chat",
+    "Leave out waits on a third party",
+    "Carry open items through compaction summaries and handoffs",
+];
+
+/// The rule for a loop on the user's Herdr tab.
+const HERDR_RULES: [&str; 3] = [
+    "A loop the user names, or one you finish, that `list` doesn't show is on their tab from elsewhere: close it there yourself in a shell",
+    "close it there yourself in a shell, `dogear --terminal \"$HC_TERMINAL_ID\" done '<a few plain words of it>'`, rather than asking them to dismiss it",
+    "In a background job (`$CLAUDE_JOB_DIR` is set) that variable names another tab",
+];
+
+/// The line a reply ends with where the user has the ledger nowhere in
+/// sight.
+const NOTE: &str = "in a turn where you added or closed a loop, and only in such a turn, end your reply with one short line saying how many are open, like \"Dogear: 3 open.\"";
+
 #[test]
-fn initialize_ships_the_open_loops_instructions() {
-    let env = Env::new();
-    let server = Server::start(&env, None);
-    assert_eq!(server.info["serverInfo"]["name"], "dogear");
-    let instructions = server.info["instructions"].as_str().unwrap();
-    for rule in [
-        "Never add an ask you're working on now, or anything the user first hears of in your reply (a question it asks, what an agent's message just brought, a decision on that)",
-        "An idea or tangent parked for later in this turn, by the user (\"at some point\", \"let's park that\") or by you in your reply, goes in that same turn: `list`, then `add`, before you reply",
-        "Leave out what the user keeps for themselves (\"I'll say when\")",
-        "At the start of each new turn, look back to your last reply to the user, past any agent or background messages since",
-        "and at your answers to those. If any of them left an unanswered question, pending choice, parked idea, or follow-up you put off",
-        "with the user's message on something else or an agent or background message arriving before the user replied, record it immediately: `list`, then `add`, before any other tool call or any text",
-        "if these tools must be loaded, load them on their own, not alongside another tool, then `list`, then `add`, and only then start on the user's message",
-        "until the user says they're on it, done with it, or dropping it",
-        "Check current loops with `list` before updating, so items dismissed in the UI stay dropped",
-        "Treat a task you handed the user to do outside the chat",
-        "Leave out waits on a third party",
-        "A loop the user names, or one you finish, that `list` doesn't show is on their tab from elsewhere: close it there yourself in a shell",
-        "close it there yourself in a shell, `dogear --terminal \"$HC_TERMINAL_ID\" done '<a few plain words of it>'`, rather than asking them to dismiss it",
-        "In a background job (`$CLAUDE_JOB_DIR` is set) that variable names another tab",
-        "\"Still open\"",
-    ] {
-        assert!(
-            instructions.contains(rule),
-            "missing {rule:?} in {instructions}"
+fn the_instructions_keep_every_rule_wherever_they_are_sent() {
+    for (herdr, ambient) in [(false, false), (false, true), (true, false), (true, true)] {
+        let instructions = dogear::mcp::instructions(herdr, ambient);
+        for rule in RULES {
+            assert!(
+                instructions.contains(rule),
+                "missing {rule:?} in {instructions}"
+            );
+        }
+        // Never a footer, and always an answer when asked.
+        assert!(instructions.contains("footer or list (\"Still open\", \"Carried\" or the like)"));
+        assert!(instructions.contains("When the user asks what's open, answer directly"));
+        // The tab's rule only inside Herdr.
+        for rule in HERDR_RULES {
+            assert_eq!(
+                instructions.contains(rule),
+                herdr,
+                "{rule:?} in {instructions}"
+            );
+        }
+        assert_eq!(instructions.contains("HC_TERMINAL_ID"), herdr);
+        assert_eq!(instructions.contains("hc ls"), herdr);
+        // The note only where the user sees the ledger nowhere.
+        assert_eq!(instructions.contains(NOTE), !ambient, "{instructions}");
+        assert_eq!(
+            instructions.contains("The ledger is where the user sees them"),
+            ambient
         );
+        assert_eq!(instructions.contains("never write a recurring"), !ambient);
     }
-    assert_eq!(instructions, dogear::mcp::INSTRUCTIONS);
+}
+
+/// What a server started with `vars` in its environment tells the agent.
+fn instructions_with(env: &Env, terminal: Option<&str>, vars: &[(&str, &str)]) -> String {
+    let mut command = env.command(terminal, &env.work());
+    command.envs(vars.iter().copied());
+    let mut server = Server::run(command);
+    server.initialize("test");
+    assert_eq!(server.info["serverInfo"]["name"], "dogear");
+    server.info["instructions"].as_str().unwrap().to_string()
+}
+
+/// What `dogear instructions` prints with `vars` in its environment.
+fn instructions_printed(env: &Env, terminal: Option<&str>, vars: &[(&str, &str)]) -> String {
+    let out = env
+        .command(terminal, &env.work())
+        .envs(vars.iter().copied())
+        .arg("instructions")
+        .output()
+        .unwrap();
+    assert!(out.status.success() && out.stderr.is_empty());
+    String::from_utf8(out.stdout).unwrap()
 }
 
 #[test]
-fn the_tools_are_the_command_line_s() {
+fn initialize_ships_the_instructions_for_where_the_server_runs() {
+    let env = Env::new();
+    let job = env.job_dir("0b5e55ed");
+    let job = job.to_str().unwrap();
+    /// A terminal and variables, and whether that is inside Herdr and
+    /// with the ledger in sight.
+    type Case<'a> = (Option<&'a str>, &'a [(&'a str, &'a str)], bool, bool);
+    let cases: [Case; 6] = [
+        // Outside Herdr, with nowhere to see the ledger.
+        (None, &[], false, false),
+        (None, &[("DOGEAR_SURFACE", "")], false, false),
+        // An integration that shows it says so.
+        (None, &[("DOGEAR_SURFACE", "1")], false, true),
+        // Inside Herdr the tab shows it.
+        (Some("t8k"), &[], true, true),
+        // A background job may be shown in a tab, and in none.
+        (None, &[("CLAUDE_JOB_DIR", job)], true, false),
+        (None, &[("HC_TERMINAL_ID", " ")], false, false),
+    ];
+    for (terminal, vars, herdr, ambient) in cases {
+        let expected = dogear::mcp::instructions(herdr, ambient);
+        assert_eq!(
+            instructions_with(&env, terminal, vars),
+            expected,
+            "{vars:?}"
+        );
+        assert_eq!(
+            instructions_printed(&env, terminal, vars),
+            format!("{expected}\n"),
+            "{vars:?}"
+        );
+    }
+}
+
+#[test]
+fn a_status_line_run_in_the_last_week_is_somewhere_to_see_the_ledger() {
+    let env = Env::new();
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_secs();
+    let day = 24 * 60 * 60;
+    fs::create_dir_all(env.state_dir()).unwrap();
+    let seen = env.state_dir().join("status-seen");
+    for (at, ambient) in [
+        (now.to_string(), true),
+        ((now - 6 * day).to_string(), true),
+        ((now - 8 * day).to_string(), false),
+        ("not a time".to_string(), false),
+    ] {
+        fs::write(&seen, format!("{at}\n")).unwrap();
+        assert_eq!(
+            instructions_with(&env, None, &[]),
+            dogear::mcp::instructions(false, ambient),
+            "{at}"
+        );
+    }
+    // `dogear status` is what leaves the time.
+    fs::remove_file(&seen).unwrap();
+    assert_eq!(env.ok(None, &["status"]), "");
+    let left: u64 = fs::read_to_string(&seen).unwrap().trim().parse().unwrap();
+    assert!((now..=now + 60).contains(&left), "{left}");
+    assert_eq!(
+        instructions_with(&env, None, &[]),
+        dogear::mcp::instructions(false, true)
+    );
+}
+
+#[test]
+fn the_tools_are_list_add_and_done_and_say_what_they_change() {
     let env = Env::new();
     let mut server = Server::start(&env, None);
     let tools = server.request("tools/list", json!({}));
-    let mut names: Vec<_> = tools["tools"]
+    let mut tools = tools["tools"].as_array().unwrap().clone();
+    tools.sort_by_key(|tool| tool["name"].as_str().unwrap().to_string());
+    let names: Vec<_> = tools.iter().map(|t| t["name"].as_str().unwrap()).collect();
+    // No tool clears the ledger: that is for a person, with `dogear clear`.
+    assert_eq!(names, ["add", "done", "list"]);
+    for (tool, read_only) in tools.iter().zip([false, false, true]) {
+        assert_eq!(
+            tool["annotations"],
+            json!({
+                "readOnlyHint": read_only,
+                "destructiveHint": false,
+                "idempotentHint": true,
+                "openWorldHint": false,
+            }),
+            "{}",
+            tool["name"]
+        );
+    }
+    let gone = server.request_raw("tools/call", json!({ "name": "clear", "arguments": {} }));
+    assert!(gone.get("error").is_some(), "{gone}");
+}
+
+#[test]
+fn the_ledger_comes_numbered_with_each_loop_s_id_and_age() {
+    let env = Env::new();
+    let mut server = Server::start_as(&env, None, Some(S));
+    let added = server.call_raw("add", json!({ "items": ["Pick A or B", "Ship it"] }));
+    let file = env.session_file(S).unwrap();
+    let ids: Vec<&str> = file["loops"]
         .as_array()
         .unwrap()
         .iter()
-        .map(|t| t["name"].as_str().unwrap().to_string())
+        .map(|entry| entry["id"].as_str().unwrap())
         .collect();
-    names.sort();
-    assert_eq!(names, ["add", "clear", "done", "list"]);
+    assert_eq!(
+        added,
+        format!(
+            "1. [{}] Pick A or B (now)\n2. [{}] Ship it (now)\n",
+            ids[0], ids[1]
+        )
+    );
+    assert_eq!(server.call_raw("list", json!({})), added);
+    // An id closes its loop, whatever its case.
+    assert_eq!(
+        server.call_raw("done", json!({ "items": [ids[0].to_uppercase()] })),
+        format!("1. [{}] Ship it (now)\n", ids[1])
+    );
+}
+
+#[test]
+fn done_closes_none_of_several_loops_that_text_is_found_in() {
+    let env = Env::new();
+    let mut server = Server::start_as(&env, T, Some(S));
+    server.call(
+        "add",
+        json!({ "items": ["Review PR draft", "Review PR copy", "Ship it"] }),
+    );
+    let listed = server.call_raw("list", json!({}));
+    let lines: Vec<&str> = listed.lines().collect();
+    let line = |n: usize| lines[n].split_once(". ").unwrap().1;
+    assert_eq!(
+        server.call_raw("done", json!({ "items": ["review", "ship"] })),
+        format!(
+            "\"review\" matches 2 open loops, so none was closed; say which by its id:\n  {}\n  {}\n1. {}\n2. {}\n",
+            line(0),
+            line(1),
+            line(0),
+            line(1)
+        )
+    );
+    assert_eq!(
+        env.label_texts("t8k"),
+        ["Review PR draft", "Review PR copy"]
+    );
+    // By its id, the one meant closes.
+    let id = &line(1)[1..5];
+    assert_eq!(
+        server.call("done", json!({ "items": [id] })),
+        ("1. Review PR draft\n".into(), false)
+    );
+}
+
+#[test]
+fn a_session_s_file_names_its_agent_and_pane() {
+    let env = Env::new();
+    // Claude Code says who it is as it starts, either way.
+    for (start, id) in STARTS.iter().zip(["cc-1", "cc-2"]) {
+        let mut server = start(CLAUDE_CODE, &env, None, Some(id));
+        server.call("add", json!({ "items": ["Mine"] }));
+        assert_eq!(env.session_file(id).unwrap()["agent"], "claude-code");
+    }
+    // Codex and Antigravity are known by how they name the session.
+    let mut server = Server::initialized_by("codex-mcp-client", &env, None, None);
+    let meta = json!({ "threadId": "codex-1" });
+    server.call_with("add", json!({ "items": ["Theirs"] }), meta);
+    assert_eq!(env.session_file("codex-1").unwrap()["agent"], "codex");
+    let meta = json!({ "antigravity.google/root_conversation_id": "agy-1" });
+    server.call_with("add", json!({ "items": ["Theirs"] }), meta);
+    assert_eq!(env.session_file("agy-1").unwrap()["agent"], "antigravity");
+    let mut server = Server::started_by_pi(&env, None, "pi-1");
+    server.call("add", json!({ "items": ["Mine"] }));
+    assert_eq!(env.session_file("pi-1").unwrap()["agent"], "pi");
+    // An agent that never says is known by the variable its session is in.
+    let mut server = Server::start_as(&env, None, Some("cc-3"));
+    server.call("add", json!({ "items": ["Mine"] }));
+    let file = env.session_file("cc-3").unwrap();
+    assert_eq!(file["agent"], "claude-code");
+    assert_eq!(file.get("pane"), None);
+
+    // The pane the server runs in, by the first terminal that names one.
+    for (vars, pane) in [
+        (&[("TMUX_PANE", "%3")][..], "tmux:%3"),
+        (&[("ZELLIJ_PANE_ID", "4")], "zellij:4"),
+        (&[("REX_BLOCK", "b7"), ("TMUX_PANE", "%3")], "rex:b7"),
+    ] {
+        let mut command = env.command(None, &env.work());
+        command
+            .envs(vars.iter().copied())
+            .env("CLAUDE_CODE_SESSION_ID", pane);
+        let mut server = Server::run(command);
+        server.initialize(CLAUDE_CODE);
+        server.call("add", json!({ "items": ["Mine"] }));
+        assert_eq!(
+            env.session_file(&pane.replace([':', '%'], "_")).unwrap()["pane"],
+            pane
+        );
+    }
 }
 
 #[test]
@@ -281,7 +540,7 @@ fn outside_herdr_it_keeps_the_workspace_s_ledger() {
         ("1. Pick A or B\n".into(), false)
     );
     assert_eq!(
-        server.call("clear", json!({})),
+        server.call("done", json!({ "items": ["1"] })),
         ("No open loops.".into(), false)
     );
     assert!(env.ledgers().is_empty());
@@ -401,7 +660,7 @@ fn a_call_that_names_its_session_gets_that_session_s_ledger() {
     );
     assert!(env.ledgers().is_empty());
     assert_eq!(
-        server.call_with("clear", json!({}), meta),
+        server.call_with("done", json!({ "items": ["1"] }), meta),
         ("No open loops.".into(), false)
     );
     assert_eq!(env.session_file("codex-1"), None);
@@ -730,30 +989,6 @@ fn a_job_s_loops_follow_its_viewer_and_leave_with_it() {
             .len(),
         2
     );
-}
-
-#[test]
-fn clear_in_a_job_clears_what_it_had_yet_to_take_on() {
-    let env = Env::new();
-    let original = "0919a1ed-7a3b-4f2c-8d6e-5b4c3a2f1e0d";
-    // The server started before anyone was seen to park the job.
-    let mut server = job_server(&env);
-    server.settle();
-    env.session(original, Some("t9v"), &["add", "Alpha", "Beta"]);
-    let process = Process::start();
-    park(&env, &process, "t9v");
-
-    assert_eq!(
-        server.call("clear", json!({})),
-        ("No open loops.".into(), false)
-    );
-    assert_eq!(
-        server.call("list", json!({})),
-        ("No open loops.".into(), false)
-    );
-    assert_eq!(env.session_file(J).unwrap()["adopted"], original);
-    assert_eq!(env.session_file(original), None);
-    assert_eq!(env.label("t9v"), None);
 }
 
 #[test]

@@ -32,7 +32,7 @@ pub const FILES: [(&str, &str); 8] = [
 ];
 
 /// Herdr's home: `$HERDR_APP_HOME`, else `~/.config/herdr-app`.
-fn home() -> Result<PathBuf, String> {
+pub(crate) fn home() -> Result<PathBuf, String> {
     env::var_os("HERDR_APP_HOME")
         .filter(|home| !home.is_empty())
         .map(PathBuf::from)
@@ -46,7 +46,7 @@ fn mod_dir() -> Result<PathBuf, String> {
 }
 
 /// `$HERDR_APP_BIN`, else the `herdr-app` on PATH.
-fn herdr_app() -> Option<PathBuf> {
+pub(crate) fn herdr_app() -> Option<PathBuf> {
     env::var_os("HERDR_APP_BIN")
         .filter(|bin| !bin.is_empty())
         .map(PathBuf::from)

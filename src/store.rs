@@ -13,7 +13,10 @@
 //! label, and the file keeps them.
 //!
 //! The file also names the workspace the session last ran in, so that
-//! `dogear adopt` (`adopt.rs`) finds what an ended session left there.
+//! `dogear adopt` (`adopt.rs`) finds what an ended session left there and
+//! a person at a shell sees every session's loops (`workspace.rs`), the
+//! agent whose session it is, and the pane it ran in, under Rex, tmux or
+//! Zellij, for `dogear status` to find it by.
 //!
 //! With no session id, a person in a shell or an agent that gives none,
 //! the ledger is the terminal's label itself inside Herdr, and a local
@@ -46,6 +49,18 @@ pub const SESSION_VARS: [&str; 4] = [
     "PI_SESSION_ID",
 ];
 
+/// What each agent is called, in the order of `SESSION_VARS`.
+pub const AGENTS: [&str; 4] = ["claude-code", "antigravity", "codex", "pi"];
+
+/// The variables a terminal names the pane a command runs in, and what a
+/// session's file calls that terminal: `rex:<id>`, `tmux:<id>`,
+/// `zellij:<id>`.
+pub const PANE_VARS: [(&str, &str); 3] = [
+    ("REX_BLOCK", "rex"),
+    ("TMUX_PANE", "tmux"),
+    ("ZELLIJ_PANE_ID", "zellij"),
+];
+
 /// How long a session's file outlives the session's last use of it.
 const KEPT: Duration = Duration::from_secs(30 * 24 * 60 * 60);
 
@@ -66,7 +81,7 @@ impl fmt::Display for Error {
 impl std::error::Error for Error {}
 
 impl Error {
-    pub(crate) fn new(message: impl Into<String>) -> Self {
+    pub fn new(message: impl Into<String>) -> Self {
         Error {
             message: message.into(),
             code: 1,
@@ -81,13 +96,16 @@ pub enum Store {
     /// terminal the session runs in, when it runs in one. `origin` is the
     /// session it was moved from, for a Claude Code background job,
     /// whose open loops it takes on. `workspace` is the one it runs in,
-    /// kept in the file for `dogear adopt` to find it by.
+    /// kept in the file for `dogear adopt` to find it by, as are the
+    /// `agent` whose session it is and the `pane` it runs in, where known.
     Session {
         id: String,
         file: PathBuf,
         terminal: Option<String>,
         workspace: Option<String>,
         origin: Option<String>,
+        agent: Option<String>,
+        pane: Option<String>,
     },
     /// A Herdr terminal's `herdr.dogear` label, by the terminal's address.
     Herdr { terminal: String },
@@ -106,6 +124,26 @@ pub fn session_from_env() -> Option<String> {
     SESSION_VARS
         .iter()
         .find_map(|var| std::env::var(var).ok().and_then(stated))
+}
+
+/// The agent whose session `session_from_env` names.
+pub fn agent_from_env() -> Option<String> {
+    let set = |var: &&str| std::env::var(var).ok().and_then(stated).is_some();
+    let at = SESSION_VARS.iter().position(set)?;
+    Some(AGENTS[at].to_string())
+}
+
+/// The pane a command runs in, as a session's file names it: the first
+/// of `PANE_VARS` set and not blank. None in a Claude Code background
+/// job, which inherits the pane its daemon was started in.
+pub fn pane_from_env() -> Option<String> {
+    if std::env::var_os("CLAUDE_JOB_DIR").is_some_and(|dir| !dir.is_empty()) {
+        return None;
+    }
+    PANE_VARS.iter().find_map(|(var, kind)| {
+        let id = std::env::var(var).ok().and_then(stated)?;
+        Some(format!("{kind}:{id}"))
+    })
 }
 
 /// The terminal `HC_TERMINAL_ID` names, when set and not blank.
@@ -142,13 +180,6 @@ pub fn state_dir() -> Option<PathBuf> {
     Some(base.join("dogear"))
 }
 
-/// FNV-1a, a hash that stays the same from one build to the next.
-fn fnv1a(bytes: &[u8]) -> u64 {
-    bytes.iter().fold(0xcbf2_9ce4_8422_2325, |hash, b| {
-        (hash ^ u64::from(*b)).wrapping_mul(0x0100_0000_01b3)
-    })
-}
-
 /// `name` as part of a file's name.
 fn safe(name: &str) -> String {
     name.chars()
@@ -169,7 +200,7 @@ fn workspace_file(dir: &Path, root: &Path) -> PathBuf {
         .file_name()
         .map(|n| safe(&n.to_string_lossy()))
         .unwrap_or_else(|| "root".into());
-    let hash = fnv1a(root.as_os_str().as_encoded_bytes());
+    let hash = ledger::fnv1a(root.as_os_str().as_encoded_bytes());
     dir.join(format!("{name}-{hash:016x}.json"))
 }
 
@@ -204,9 +235,9 @@ fn hc_failed(out: &Output, fallback: String) -> Error {
 /// `live` is whether the terminal still runs.
 #[derive(Debug, Default)]
 pub(crate) struct Label {
-    loops: Vec<Entry>,
+    pub(crate) loops: Vec<Entry>,
     pub(crate) session: Option<String>,
-    mirrored: Vec<Entry>,
+    pub(crate) mirrored: Vec<Entry>,
     pub(crate) live: bool,
 }
 
@@ -305,8 +336,9 @@ pub(crate) fn remove(file: &Path) -> Result<(), Error> {
 
 /// What a session's file holds: the session's id, its loops, the terminal
 /// they were last mirrored to, the workspace the session last ran in,
-/// which files from before `dogear adopt` lack, and the session whose
-/// loops it took on as a background job, if it did.
+/// which files from before `dogear adopt` lack, the session whose loops it
+/// took on as a background job, if it did, and, where known, the agent
+/// whose session it is and the pane it last ran in.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub(crate) struct Saved {
     pub(crate) session: Option<String>,
@@ -314,6 +346,8 @@ pub(crate) struct Saved {
     pub(crate) terminal: Option<String>,
     pub(crate) workspace: Option<String>,
     adopted: Option<String>,
+    pub(crate) agent: Option<String>,
+    pub(crate) pane: Option<String>,
 }
 
 impl Saved {
@@ -326,6 +360,8 @@ impl Saved {
             terminal: text("terminal"),
             workspace: text("workspace"),
             adopted: text("adopted"),
+            agent: text("agent"),
+            pane: text("pane"),
         })
     }
 
@@ -355,8 +391,14 @@ impl Saved {
         if let Some(workspace) = &self.workspace {
             data["workspace"] = json!(workspace);
         }
-        if let Some(adopted) = &self.adopted {
-            data["adopted"] = json!(adopted);
+        for (name, value) in [
+            ("adopted", &self.adopted),
+            ("agent", &self.agent),
+            ("pane", &self.pane),
+        ] {
+            if let Some(value) = value {
+                data[name] = json!(value);
+            }
         }
         write_json(file, &data)?;
         if let Some(dir) = file.parent() {
@@ -379,6 +421,94 @@ impl Saved {
             let _ = write_label(old, &[], Some(id));
         }
     }
+}
+
+/// A session's file, as it is kept.
+pub(crate) struct Kept {
+    /// The session's id.
+    pub(crate) id: String,
+    pub(crate) file: PathBuf,
+    /// When the session last used the file.
+    pub(crate) used: SystemTime,
+    pub(crate) saved: Saved,
+}
+
+impl Kept {
+    /// The session's ledger, to read or change from outside the session:
+    /// mirrored to the terminal whose label still shows it as this
+    /// session's, and to none otherwise. What the file says of where the
+    /// session runs stays as it is.
+    pub(crate) fn store(&self) -> Store {
+        let shown = |terminal: &&str| {
+            read_label(terminal).is_ok_and(|label| label.session.as_ref() == Some(&self.id))
+        };
+        Store::Session {
+            id: self.id.clone(),
+            file: self.file.clone(),
+            terminal: self
+                .saved
+                .terminal
+                .as_deref()
+                .filter(shown)
+                .map(String::from),
+            workspace: None,
+            origin: None,
+            agent: None,
+            pane: None,
+        }
+    }
+
+    /// The loops as the session would read them now, as `Saved::as_shown`
+    /// has it.
+    pub(crate) fn shown(&self) -> Vec<Entry> {
+        let label = self.saved.terminal.as_deref().map(read_label);
+        self.saved
+            .as_shown(&self.id, label.and_then(Result::ok).as_ref())
+    }
+}
+
+/// The file of the session `id`, if it keeps one.
+pub(crate) fn kept(id: &str) -> Option<Kept> {
+    let name = format!("{}.json", safe(id));
+    let file = state_dir()?.join("sessions").join(name);
+    let used = fs::metadata(&file).and_then(|meta| meta.modified()).ok()?;
+    let saved = Saved::read(&file).ok()?;
+    Some(Kept {
+        id: id.to_string(),
+        file,
+        used,
+        saved,
+    })
+}
+
+/// Every session's file, the last used first.
+pub(crate) fn sessions() -> Vec<Kept> {
+    let files = state_dir().and_then(|dir| fs::read_dir(dir.join("sessions")).ok());
+    let mut kept: Vec<Kept> = files
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter_map(|entry| {
+            let file = entry.path();
+            if file.extension()? != "json" {
+                return None;
+            }
+            let used = entry.metadata().and_then(|meta| meta.modified()).ok()?;
+            let saved = Saved::read(&file).ok()?;
+            let id = saved
+                .session
+                .clone()
+                .or_else(|| Some(file.file_stem()?.to_str()?.to_string()))?;
+            Some(Kept {
+                id,
+                file,
+                used,
+                saved,
+            })
+        })
+        .collect();
+    kept.sort_by(|a, b| (b.used, &a.id).cmp(&(a.used, &b.id)));
+    kept
 }
 
 /// Marks `file` as used now, so `sweep` keeps it.
@@ -419,6 +549,8 @@ impl Store {
                     terminal,
                     workspace: current_workspace(),
                     origin: None,
+                    agent: None,
+                    pane: pane_from_env(),
                 })
             }
             (None, Some(terminal)) => Ok(Store::Herdr { terminal }),
@@ -450,6 +582,15 @@ impl Store {
         self
     }
 
+    /// This ledger, as that of a session of `agent`. Any other ledger
+    /// has no agent.
+    pub fn by(mut self, name: Option<String>) -> Store {
+        if let Store::Session { agent, .. } = &mut self {
+            *agent = name.and_then(stated);
+        }
+        self
+    }
+
     /// Whether `now` is the same session's ledger, in another terminal
     /// or in none.
     pub fn moved_to(&self, now: &Store) -> bool {
@@ -475,6 +616,8 @@ impl Store {
                 terminal,
                 workspace,
                 origin,
+                agent,
+                pane,
             } => {
                 let saved = Saved::read(file)?;
                 let label = terminal.as_deref().map(read_label).transpose()?;
@@ -542,6 +685,8 @@ impl Store {
                     terminal: terminal.clone().or_else(|| saved.terminal.clone()),
                     workspace: workspace.clone().or_else(|| saved.workspace.clone()),
                     adopted,
+                    agent: agent.clone().or_else(|| saved.agent.clone()),
+                    pane: pane.clone().or_else(|| saved.pane.clone()),
                 };
                 if now == saved {
                     touch(file);
@@ -614,6 +759,8 @@ impl Store {
                 file,
                 terminal,
                 workspace,
+                agent,
+                pane,
                 ..
             } => {
                 let saved = Saved::read(file)?;
@@ -627,6 +774,8 @@ impl Store {
                     terminal: terminal.clone().or(saved.terminal),
                     workspace: workspace.clone().or(saved.workspace),
                     adopted: saved.adopted,
+                    agent: agent.clone().or(saved.agent),
+                    pane: pane.clone().or(saved.pane),
                 };
                 now.write(file)
             }
@@ -674,7 +823,7 @@ mod tests {
             file,
             workspace_file(Path::new("/s"), Path::new("/other/my repo"))
         );
-        assert_eq!(fnv1a(b""), 0xcbf2_9ce4_8422_2325);
-        assert_eq!(fnv1a(b"a"), 0xaf63_dc4c_8601_ec8c);
+        assert_eq!(ledger::fnv1a(b""), 0xcbf2_9ce4_8422_2325);
+        assert_eq!(ledger::fnv1a(b"a"), 0xaf63_dc4c_8601_ec8c);
     }
 }

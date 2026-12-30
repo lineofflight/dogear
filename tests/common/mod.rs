@@ -1,7 +1,11 @@
 //! A `dogear` binary run with its own home, no Herdr or agent session of
 //! the user's, a mock `hc` in place of Herdr's, the prototype's, which
 //! keeps every terminal's labels in a JSON file, and `dogear mcp`'s daily
-//! upgrade turned off.
+//! check for a release turned off.
+//!
+//! What `ok` and `session` return has each loop's id and age taken off,
+//! as `plain` does, so a test of which loops a ledger holds reads as the
+//! list does without them. `run` returns a command's output as it is.
 
 #![allow(dead_code)]
 
@@ -20,6 +24,61 @@ const XDG: [&str; 5] = [
     "XDG_STATE_HOME",
     "XDG_RUNTIME_DIR",
 ];
+
+/// What the user's own terminal and agents would say of where a command
+/// runs, how it prints and where their config is.
+const AMBIENT: [&str; 8] = [
+    "REX_BLOCK",
+    "TMUX_PANE",
+    "ZELLIJ_PANE_ID",
+    "DOGEAR_SURFACE",
+    "NO_COLOR",
+    "CLAUDE_CONFIG_DIR",
+    "CODEX_HOME",
+    "PI_CODING_AGENT_DIR",
+];
+
+/// `text` with each loop's id and age taken off its line: `1. [a3f1]
+/// Pick a name (18m)` as `1. Pick a name`. Any other line stays as it is.
+pub fn plain(text: &str) -> String {
+    let is_id = |id: &str| id.len() == 4 && id.bytes().all(|b| b.is_ascii_hexdigit());
+    let is_age = |age: &str| {
+        let digits = age.trim_end_matches(['m', 'h', 'd']);
+        age == "now"
+            || (digits.len() + 1 == age.len() && digits.bytes().all(|b| b.is_ascii_digit()))
+    };
+    let line = |line: &str| -> Option<String> {
+        let (lead, rest) = line.split_once('[')?;
+        let (id, text) = rest.split_once("] ")?;
+        let led = lead.trim().trim_end_matches('.');
+        if !is_id(id) || !led.bytes().all(|b| b.is_ascii_digit()) {
+            return None;
+        }
+        let text = match text.rsplit_once(" (") {
+            Some((text, age)) if age.strip_suffix(')').is_some_and(is_age) => text,
+            _ => text,
+        };
+        Some(format!("{lead}{text}"))
+    };
+    text.split_inclusive('\n')
+        .map(|whole| {
+            let (body, end) = match whole.strip_suffix('\n') {
+                Some(body) => (body, "\n"),
+                None => (whole, ""),
+            };
+            format!("{}{end}", line(body).unwrap_or_else(|| body.into()))
+        })
+        .collect()
+}
+
+/// The texts of the loops `list --json` printed.
+pub fn texts(json: &str) -> Vec<String> {
+    let loops: Vec<Value> = serde_json::from_str(json).unwrap();
+    loops
+        .iter()
+        .map(|entry| entry["t"].as_str().unwrap().to_string())
+        .collect()
+}
 
 const MOCK_HC: &str = r#"#!/usr/bin/env python3
 import json, os, sys
@@ -291,7 +350,11 @@ impl Env {
             .env("DOGEAR_NO_UPDATE", "1")
             .env_remove("HC_TERMINAL_ID")
             .env_remove("CLAUDE_JOB_DIR");
-        for var in XDG.iter().chain(&dogear::store::SESSION_VARS) {
+        for var in XDG
+            .iter()
+            .chain(&AMBIENT)
+            .chain(&dogear::store::SESSION_VARS)
+        {
             cmd.env_remove(var);
         }
         if let Some(terminal) = terminal {
@@ -308,7 +371,7 @@ impl Env {
     }
 
     /// stdout of a run that must succeed, as the agent session `id`
-    /// makes it.
+    /// makes it, each loop without its id and age.
     pub fn session(&self, id: &str, terminal: Option<&str>, args: &[&str]) -> String {
         let out = self
             .command(terminal, &self.work())
@@ -321,10 +384,11 @@ impl Env {
             "dogear {args:?} failed: {}",
             String::from_utf8_lossy(&out.stderr)
         );
-        String::from_utf8(out.stdout).unwrap()
+        plain(&String::from_utf8(out.stdout).unwrap())
     }
 
-    /// stdout of a run that must succeed.
+    /// stdout of a run that must succeed, each loop without its id and
+    /// age.
     pub fn ok(&self, terminal: Option<&str>, args: &[&str]) -> String {
         let out = self.run(terminal, args);
         assert!(
@@ -332,7 +396,7 @@ impl Env {
             "dogear {args:?} failed: {}",
             String::from_utf8_lossy(&out.stderr)
         );
-        String::from_utf8(out.stdout).unwrap()
+        plain(&String::from_utf8(out.stdout).unwrap())
     }
 }
 

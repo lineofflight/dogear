@@ -6,9 +6,8 @@
 //! to start afresh, sees none of them.
 
 use crate::ledger::{self, Entry};
-use crate::store::{self, Error, Label, Saved, Store};
+use crate::store::{self, Error, Kept, Label, Store};
 use std::cmp::Reverse;
-use std::fs;
 use std::path::PathBuf;
 use std::time::SystemTime;
 
@@ -17,6 +16,8 @@ use std::time::SystemTime;
 pub struct Orphan {
     /// The session's id.
     pub id: String,
+    /// The agent whose session it was, where its file says.
+    pub agent: Option<String>,
     /// When the session last used its file.
     pub used: SystemTime,
     /// Its loops, less those dismissed on its terminal's label since.
@@ -50,22 +51,15 @@ pub fn find(store: &Store) -> Vec<Orphan> {
         own.extend([Some(id.clone()), origin.clone()]);
     }
 
-    let files = store::state_dir().and_then(|dir| fs::read_dir(dir.join("sessions")).ok());
-    let mut orphans: Vec<(bool, Orphan)> = files
+    let mut orphans: Vec<(bool, Orphan)> = store::sessions()
         .into_iter()
-        .flatten()
-        .flatten()
-        .filter_map(|entry| {
-            let file = entry.path();
-            if file.extension()? != "json" {
-                return None;
-            }
-            let used = entry.metadata().and_then(|meta| meta.modified()).ok()?;
-            let saved = Saved::read(&file).ok()?;
-            let id = saved
-                .session
-                .clone()
-                .or_else(|| Some(file.file_stem()?.to_str()?.to_string()))?;
+        .filter_map(|kept| {
+            let Kept {
+                id,
+                file,
+                used,
+                saved,
+            } = kept;
             if saved.loops.is_empty() || own.contains(&Some(id.clone())) {
                 return None;
             }
@@ -89,6 +83,7 @@ pub fn find(store: &Store) -> Vec<Orphan> {
             let loops = saved.as_shown(&id, label.as_ref());
             let orphan = Orphan {
                 id,
+                agent: saved.agent,
                 used,
                 loops,
                 file,
@@ -118,7 +113,10 @@ pub fn pick(orphans: Vec<Orphan>, prefix: &str) -> Result<Orphan, Error> {
         ))),
         1 => Ok(found.remove(0)),
         n => {
-            let ids: Vec<_> = found.iter().map(|orphan| orphan.id.as_str()).collect();
+            let ids: Vec<_> = found
+                .iter()
+                .map(|orphan| ledger::printable(&orphan.id))
+                .collect();
             Err(Error::new(format!(
                 "dogear: {prefix:?} matches {n} orphaned sessions: {}",
                 ids.join(", ")

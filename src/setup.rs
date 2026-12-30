@@ -1,6 +1,7 @@
 //! `dogear setup`: adds Dogear to each agent on PATH, Claude Code, Codex,
 //! Antigravity and Pi, and the Herdr mod when Herdr is here, one line each.
-//! Run again, it changes nothing. A target that fails says why, and the
+//! Claude Code also gets `dogear status` as its status line, unless it has
+//! one. Run again, it changes nothing. A target that fails says why, and the
 //! rest still run. `dogear setup --refresh`, which `dogear upgrade` runs
 //! with the new binary, updates only the mod, the Antigravity plugin and
 //! the Pi extension, where they're installed.
@@ -40,14 +41,22 @@ macro_rules! agy_file {
 pub const AGY_FILES: [(&str, &str); 2] = [agy_file!("plugin.json"), agy_file!("rules/AGENTS.md")];
 
 /// The server in Codex's config: the Herdr terminal passed on, so the
-/// mirror works, and the tools approved, which `codex exec` otherwise
-/// refuses to call.
+/// mirror works, and the pane, so `dogear status` finds the session
+/// there, and the tools approved, which `codex exec` otherwise refuses to
+/// call.
 pub const CODEX_TABLE: &str = r#"[mcp_servers.dogear]
 command = "dogear"
 args = ["mcp"]
-env_vars = ["HC_TERMINAL_ID"]
+env_vars = ["HC_TERMINAL_ID", "REX_BLOCK", "TMUX_PANE", "ZELLIJ_PANE_ID"]
 default_tools_approval_mode = "approve"
 "#;
+
+/// Claude Code's status line, as its `settings.json` has it once set up:
+/// the open loops of the session, which Claude Code names on stdin.
+pub const STATUS_LINE: &str = r#""statusLine": { "type": "command", "command": "dogear status" }"#;
+
+/// What to run in a status line.
+const STATUS: &str = "dogear status";
 
 /// The Pi extension, as `integrations/pi/dogear.ts` has it, which
 /// registers the server with the session's id.
@@ -101,6 +110,11 @@ pub(crate) fn say(line: &str) {
     let _ = writeln!(std::io::stdout().lock(), "{line}");
 }
 
+/// Prints `text` to stdout as it is, a reader that went away aside.
+pub(crate) fn print(text: &str) {
+    let _ = std::io::stdout().lock().write_all(text.as_bytes());
+}
+
 /// The executable `name` on PATH, as a shell would find it.
 pub(crate) fn on_path(name: &str) -> Option<PathBuf> {
     let path = env::var_os("PATH")?;
@@ -138,8 +152,11 @@ fn run_cli(bin: &Path, args: &[&str]) -> Result<String, String> {
     Err(format!("{name} {} failed: {said}", args.join(" ")))
 }
 
-/// Claude Code: `dogear mcp` registered user-wide. `claude mcp add`
-/// refuses a name its user config already has, which leaves that alone.
+/// Claude Code: `dogear mcp` registered user-wide, and `dogear status` as
+/// its status line where it has none. `claude mcp add` refuses a name its
+/// user config already has, which leaves that alone. A status line of the
+/// user's own is left as it is, with a line on how to add the loops to
+/// it.
 fn claude() -> Result<Outcome, String> {
     let Some(bin) = on_path("claude") else {
         return Ok(Outcome::NotFound);
@@ -147,11 +164,116 @@ fn claude() -> Result<Outcome, String> {
     let args = [
         "mcp", "add", "--scope", "user", "dogear", "--", "dogear", "mcp",
     ];
-    match run_cli(&bin, &args) {
-        Ok(_) => Ok(Outcome::SetUp),
-        Err(e) if e.contains("already exists") => Ok(Outcome::AlreadySetUp),
-        Err(e) => Err(e),
+    let added = match run_cli(&bin, &args) {
+        Ok(_) => true,
+        Err(e) if e.contains("already exists") => false,
+        Err(e) => return Err(e),
+    };
+    let settings = claude_dir()
+        .ok_or("no home directory to find Claude Code's in")?
+        .join("settings.json");
+    let lined = match status_line(&settings)? {
+        StatusLine::Ours => false,
+        StatusLine::Other => {
+            say(&format!(
+                "Claude Code: your status line is left as it is; to show open loops in it, pipe its input to: {STATUS}"
+            ));
+            false
+        }
+        StatusLine::Unset(text) => {
+            add_status_line(&settings, text.as_deref())?;
+            true
+        }
+    };
+    Ok(if added || lined {
+        Outcome::SetUp
+    } else {
+        Outcome::AlreadySetUp
+    })
+}
+
+/// Claude Code's config directory: `$CLAUDE_CONFIG_DIR`, else `~/.claude`.
+pub(crate) fn claude_dir() -> Option<PathBuf> {
+    env::var_os("CLAUDE_CONFIG_DIR")
+        .filter(|dir| !dir.is_empty())
+        .map(PathBuf::from)
+        .or_else(|| env::home_dir().map(|home| home.join(".claude")))
+}
+
+/// What Claude Code's settings say of its status line.
+pub(crate) enum StatusLine {
+    /// It runs `dogear status`, alone or among other things.
+    Ours,
+    /// It runs something else.
+    Other,
+    /// There is none: the settings' text, if there are settings.
+    Unset(Option<String>),
+}
+
+/// The status line in the settings at `file`, which must be a JSON object
+/// if there at all.
+pub(crate) fn status_line(file: &Path) -> Result<StatusLine, String> {
+    let text = match fs::read_to_string(file) {
+        Ok(text) => text,
+        Err(e) if e.kind() == ErrorKind::NotFound => return Ok(StatusLine::Unset(None)),
+        Err(e) => return Err(format!("can't read {}: {e}", file.display())),
+    };
+    if text.trim().is_empty() {
+        return Ok(StatusLine::Unset(None));
     }
+    let settings: Value =
+        serde_json::from_str(&text).map_err(|e| format!("can't read {}: {e}", file.display()))?;
+    let Some(settings) = settings.as_object() else {
+        return Err(format!("{} holds no JSON object", file.display()));
+    };
+    Ok(match settings.get("statusLine") {
+        None => StatusLine::Unset(Some(text)),
+        Some(line) if line["command"].as_str().is_some_and(|c| c.contains(STATUS)) => {
+            StatusLine::Ours
+        }
+        Some(_) => StatusLine::Other,
+    })
+}
+
+/// Adds `STATUS_LINE` to the settings at `file`, whose `text` has none:
+/// as the object's last key, in the file's own indentation, every other
+/// byte left as it was. Written in place, so settings linked in from
+/// elsewhere stay linked, and only once the result reads as the same
+/// settings with the status line added.
+fn add_status_line(file: &Path, text: Option<&str>) -> Result<(), String> {
+    let added = match text {
+        None => format!("{{\n  {STATUS_LINE}\n}}\n"),
+        Some(text) => {
+            let end = text.rfind('}').unwrap_or(text.len());
+            let (body, rest) = (text[..end].trim_end(), &text[end..]);
+            // The indentation of the first key, on a line of its own.
+            let indent = text
+                .lines()
+                .skip(1)
+                .find(|line| line.trim_start().starts_with('"'))
+                .map(|line| &line[..line.len() - line.trim_start().len()])
+                .unwrap_or("  ");
+            let comma = if body.ends_with('{') { "" } else { "," };
+            format!("{body}{comma}\n{indent}{STATUS_LINE}\n{rest}")
+        }
+    };
+    let before: Value = text
+        .and_then(|text| serde_json::from_str(text).ok())
+        .unwrap_or_else(|| Value::Object(Default::default()));
+    let mut after: Value = serde_json::from_str(&added).unwrap_or_default();
+    let line = after
+        .as_object_mut()
+        .and_then(|after| after.remove("statusLine"));
+    if line.is_none_or(|line| line["command"] != STATUS) || after != before {
+        return Err(format!(
+            "can't add the status line to {}; add it yourself: {STATUS_LINE}",
+            file.display()
+        ));
+    }
+    file.parent()
+        .map_or(Ok(()), fs::create_dir_all)
+        .and_then(|()| fs::write(file, added))
+        .map_err(|e| format!("can't write {}: {e}", file.display()))
 }
 
 /// Codex: `CODEX_TABLE` appended to its config, as `codex mcp add` can't
@@ -205,7 +327,7 @@ fn codex() -> Result<Outcome, String> {
     read
 }
 
-fn codex_has_dogear(bin: &Path) -> Result<bool, String> {
+pub(crate) fn codex_has_dogear(bin: &Path) -> Result<bool, String> {
     let listed = run_cli(bin, &["mcp", "list", "--json"])?;
     let servers: Value = serde_json::from_str(&listed)
         .map_err(|e| format!("can't read what codex mcp list --json printed: {e}"))?;
@@ -225,20 +347,12 @@ fn agy(mode: Mode) -> Result<Outcome, String> {
     let Some(bin) = on_path("agy") else {
         return Ok(Outcome::NotFound);
     };
-    let listed = run_cli(&bin, &["plugin", "list", "--json"])?;
-    let plugins: Value = serde_json::from_str(&listed)
-        .map_err(|e| format!("can't read what agy plugin list --json printed: {e}"))?;
-    let plugin = plugins
-        .as_array()
-        .and_then(|plugins| plugins.iter().find(|plugin| plugin["name"] == "dogear"));
-    let enabled = plugin.is_some_and(|plugin| plugin["enabled"] == true);
+    let plugin = agy_plugin(&bin)?;
+    let enabled = plugin.is_some_and(|plugin| plugin.enabled);
     if mode == Mode::Refresh && !enabled {
         return Ok(Outcome::NotFound);
     }
-    let current = plugin
-        .and_then(|plugin| plugin["path"].as_str())
-        .map(Path::new)
-        .is_some_and(|dir| same_files(dir, &AGY_FILES) && !dir.join("mcp_config.json").exists());
+    let current = plugin.is_some_and(|plugin| plugin.current);
     // The server first: should it fail, an old plugin still brings its own.
     let server_changed = match agy_server(&bin)? {
         None => {
@@ -265,10 +379,35 @@ fn agy(mode: Mode) -> Result<Outcome, String> {
     Ok(Outcome::SetUp)
 }
 
+/// Antigravity's `dogear` plugin, as installed.
+#[derive(Clone, Copy)]
+pub(crate) struct AgyPlugin {
+    pub(crate) enabled: bool,
+    /// Whether its files are this binary's, with no server of its own
+    /// left from when the plugin brought one.
+    pub(crate) current: bool,
+}
+
+/// Antigravity's `dogear` plugin, `None` without one.
+pub(crate) fn agy_plugin(bin: &Path) -> Result<Option<AgyPlugin>, String> {
+    let listed = run_cli(bin, &["plugin", "list", "--json"])?;
+    let plugins: Value = serde_json::from_str(&listed)
+        .map_err(|e| format!("can't read what agy plugin list --json printed: {e}"))?;
+    let plugin = plugins
+        .as_array()
+        .and_then(|plugins| plugins.iter().find(|plugin| plugin["name"] == "dogear"));
+    Ok(plugin.map(|plugin| AgyPlugin {
+        enabled: plugin["enabled"] == true,
+        current: plugin["path"].as_str().map(Path::new).is_some_and(|dir| {
+            same_files(dir, &AGY_FILES) && !dir.join("mcp_config.json").exists()
+        }),
+    }))
+}
+
 /// Whether Antigravity's `dogear` server is enabled, `None` without one.
 /// `agy mcp list` has no `--json`, only a table: name, type, status,
 /// command.
-fn agy_server(bin: &Path) -> Result<Option<bool>, String> {
+pub(crate) fn agy_server(bin: &Path) -> Result<Option<bool>, String> {
     let listed = run_cli(bin, &["mcp", "list"])?;
     Ok(listed.lines().find_map(|line| {
         let mut columns = line.split_whitespace();
@@ -336,7 +475,7 @@ fn pi(mode: Mode) -> Result<Outcome, String> {
 
 /// Pi's home: `$PI_CODING_AGENT_DIR`, a leading `~` expanded as Pi does,
 /// else `~/.pi/agent`.
-fn pi_home() -> Option<PathBuf> {
+pub(crate) fn pi_home() -> Option<PathBuf> {
     let Some(dir) = env::var_os("PI_CODING_AGENT_DIR").filter(|dir| !dir.is_empty()) else {
         return env::home_dir().map(|home| home.join(".pi").join("agent"));
     };
@@ -349,7 +488,7 @@ fn pi_home() -> Option<PathBuf> {
 
 /// Whether the `mcp.json` at `config` defines a `dogear` server; false if
 /// it can't be read.
-fn has_dogear_server(config: &Path) -> bool {
+pub(crate) fn has_dogear_server(config: &Path) -> bool {
     fs::read(config)
         .ok()
         .and_then(|text| serde_json::from_slice::<Value>(&text).ok())

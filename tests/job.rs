@@ -51,12 +51,13 @@ fn job(env: &Env, args: &[&str]) -> Output {
     job_as(env, J, args)
 }
 
-/// stdout of `job`, which must succeed and say nothing else.
+/// stdout of `job`, which must succeed and say nothing else, each loop
+/// without its id and age.
 fn job_ok(env: &Env, args: &[&str]) -> String {
     let out = job(env, args);
     assert!(out.status.success(), "dogear {args:?} failed");
     assert_eq!(String::from_utf8_lossy(&out.stderr), "", "dogear {args:?}");
-    String::from_utf8(out.stdout).unwrap()
+    common::plain(&String::from_utf8(out.stdout).unwrap())
 }
 
 /// The record of the process that parked the job and still shows it.
@@ -117,7 +118,10 @@ fn a_job_nobody_shows_keeps_its_file_alone() {
         .arg("list")
         .output()
         .unwrap();
-    assert_eq!(String::from_utf8_lossy(&out.stdout), "1. Pick A or B\n");
+    assert_eq!(
+        common::plain(&String::from_utf8_lossy(&out.stdout)),
+        "1. Pick A or B\n"
+    );
     assert_eq!(String::from_utf8_lossy(&out.stderr), "");
 }
 
@@ -223,7 +227,7 @@ fn an_agent_started_in_a_terminal_of_its_own_from_a_job_s_shell_keeps_it() {
             .args(args)
             .output()
             .unwrap();
-        String::from_utf8(out.stdout).unwrap()
+        common::plain(&String::from_utf8(out.stdout).unwrap())
     };
     assert_eq!(
         agent("codex-1", "CODEX_THREAD_ID", &["add", "Its own"]),
@@ -272,7 +276,10 @@ fn a_job_with_no_record_of_its_own_process_keeps_its_file_alone() {
         .args(["add", "Pick A or B"])
         .output()
         .unwrap();
-    assert_eq!(String::from_utf8_lossy(&out.stdout), "1. Pick A or B\n");
+    assert_eq!(
+        common::plain(&String::from_utf8_lossy(&out.stdout)),
+        "1. Pick A or B\n"
+    );
     assert_eq!(String::from_utf8_lossy(&out.stderr), "");
     assert!(env.session_file(J).unwrap().get("terminal").is_none());
     assert_eq!(env.label_texts("t9v"), ["Alpha"]);
@@ -484,7 +491,7 @@ fn only_the_job_s_own_session_takes_the_original_s_loops() {
     let _viewer = parked(&env);
     let run = |session: &str| {
         let out = job_as(&env, session, &["add", session]);
-        String::from_utf8(out.stdout).unwrap()
+        common::plain(&String::from_utf8(out.stdout).unwrap())
     };
     // A `claude -p` the job ran from its shell, say, shows its loops
     // where the job does, and takes none of the original's.

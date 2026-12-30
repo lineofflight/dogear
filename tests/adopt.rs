@@ -1,9 +1,10 @@
 //! `dogear adopt`: the loops of sessions that ended without closing them,
-//! taken on or dropped from another session of the same workspace.
+//! taken on or dropped from another session of the same workspace. What
+//! a run printed is read with each loop's id and age taken off.
 
 mod common;
 
-use common::Env;
+use common::{Env, plain};
 use serde_json::{Value, json};
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -13,6 +14,17 @@ use std::time::{Duration, SystemTime};
 const T: Option<&str> = Some("t8k");
 const T3: Option<&str> = Some("rig/t3");
 const NONE_LEFT: &str = "dogear: no orphaned loops\n";
+
+/// What a bare `adopt` says where no Herdr terminal tells a session
+/// still running from one that ended.
+const WHICH: &str = "dogear: outside Herdr a session still running looks like one that ended; say which to take by its <id-prefix>, or --all\n";
+
+/// A session of Claude Code's as `adopt` lists it, last active as `when`
+/// says.
+fn header(id: &str, when: &str) -> String {
+    let short: String = id.chars().take(8).collect();
+    format!("claude-code {short} · {when} · claude --resume {id}\n")
+}
 
 /// `dogear` as the agent session `id` runs it in `cwd`.
 fn run_in(env: &Env, id: &str, terminal: Option<&str>, cwd: &Path, args: &[&str]) -> Output {
@@ -31,7 +43,7 @@ fn run(env: &Env, id: &str, terminal: Option<&str>, args: &[&str]) -> (i32, Stri
 fn read(out: &Output) -> (i32, String, String) {
     (
         out.status.code().unwrap(),
-        String::from_utf8(out.stdout.clone()).unwrap(),
+        plain(&String::from_utf8(out.stdout.clone()).unwrap()),
         String::from_utf8(out.stderr.clone()).unwrap(),
     )
 }
@@ -109,10 +121,13 @@ fn a_worktree_s_loops_are_its_own() {
     run_in(&env, "main", None, &env.work(), &["add", "Main's"]);
     run_in(&env, "worker", None, &tree, &["add", "Worker's"]);
     assert_eq!(
-        read(&run_in(&env, "next", None, &tree, &["adopt"])),
+        read(&run_in(&env, "next", None, &tree, &["adopt", "--all"])),
         ok("1. Worker's\n", "")
     );
-    assert_eq!(run(&env, "next-2", None, &["adopt"]), ok("1. Main's\n", ""));
+    assert_eq!(
+        run(&env, "next-2", None, &["adopt", "--all"]),
+        ok("1. Main's\n", "")
+    );
 }
 
 #[test]
@@ -209,7 +224,7 @@ fn without_hc_a_session_that_had_a_terminal_is_an_orphan() {
         .command(None, &env.work())
         .env("CLAUDE_CODE_SESSION_ID", "b")
         .env("HC_BIN", "/nonexistent/hc")
-        .arg("adopt")
+        .args(["adopt", "a"])
         .output()
         .unwrap();
     assert_eq!(read(&out), ok("1. Alpha\n", ""));
@@ -252,21 +267,21 @@ fn the_newest_is_adopted_and_the_rest_counted() {
     let env = Env::new();
     three(&env);
     assert_eq!(
-        run(&env, "b", None, &["adopt"]),
+        run(&env, "b", T, &["adopt"]),
         ok(
             "1. Loop of new-1\n",
             "dogear: 2 older orphaned sessions remain (run `dogear adopt --list`)\n"
         )
     );
     assert_eq!(
-        run(&env, "b", None, &["adopt"]),
+        run(&env, "b", T, &["adopt"]),
         ok(
             "1. Loop of new-1\n2. Loop of mid-1\n",
             "dogear: 1 older orphaned session remains (run `dogear adopt --list`)\n"
         )
     );
-    assert_eq!(run(&env, "b", None, &["adopt"]).2, "");
-    assert_eq!(run(&env, "b", None, &["adopt"]), ok("", NONE_LEFT));
+    assert_eq!(run(&env, "b", T, &["adopt"]).2, "");
+    assert_eq!(run(&env, "b", T, &["adopt"]), ok("", NONE_LEFT));
 }
 
 #[test]
@@ -284,12 +299,15 @@ fn list_shows_each_and_changes_nothing() {
     three(&env);
     let long = "0198c0de-aaaa-7000-8000-000000000001";
     env.session(long, None, &["add", "Alpha", "Beta"]);
-    let listed = "0198c0de  just now\n  1. Alpha\n  2. Beta\n\
-                  new-1  5m ago\n  1. Loop of new-1\n\
-                  mid-1  2h ago\n  1. Loop of mid-1\n\
-                  old-1  3d ago\n  1. Loop of old-1\n";
+    let listed = [
+        header(long, "active now") + "  Alpha\n  Beta\n",
+        header("new-1", "active 5m ago") + "  Loop of new-1\n",
+        header("mid-1", "active 2h ago") + "  Loop of mid-1\n",
+        header("old-1", "active 3d ago") + "  Loop of old-1\n",
+    ]
+    .concat();
     for _ in 0..2 {
-        assert_eq!(run(&env, "b", None, &["adopt", "--list"]), ok(listed, ""));
+        assert_eq!(run(&env, "b", None, &["adopt", "--list"]), ok(&listed, ""));
     }
     assert_eq!(env.session_file("b"), None);
 }
@@ -351,13 +369,14 @@ fn dropping_removes_files_and_leaves_the_ledger() {
     three(&env);
     env.session("extra", None, &["add", "Loop of extra"]);
     env.session("b", None, &["add", "Mine"]);
+    let dropped = |id: &str, when: &str| format!("Dropped {}  Loop of {id}\n", header(id, when));
     assert_eq!(
-        run(&env, "b", None, &["adopt", "--drop"]),
-        ok("Dropped extra  just now\n  1. Loop of extra\n", "")
+        run(&env, "b", T, &["adopt", "--drop"]),
+        ok(&dropped("extra", "active now"), "")
     );
     assert_eq!(
         run(&env, "b", None, &["adopt", "--drop", "mid"]).1,
-        "Dropped mid-1  2h ago\n  1. Loop of mid-1\n"
+        dropped("mid-1", "active 2h ago")
     );
     assert_eq!(run(&env, "b", None, &["adopt", "--drop", "nope"]).0, 1);
     assert!(env.session_file("new-1").is_some() && env.session_file("old-1").is_some());
@@ -377,9 +396,50 @@ fn a_person_in_a_shell_adopts_too() {
     let env = Env::new();
     env.session("a", None, &["add", "Alpha"]);
     // Outside Herdr, into the workspace's own ledger.
-    assert_eq!(env.ok(None, &["adopt"]), "1. Alpha\n");
+    assert_eq!(env.ok(None, &["adopt", "a"]), "1. Alpha\n");
     assert_eq!(env.ok(None, &["list"]), "1. Alpha\n");
     assert_eq!(env.session_file("a"), None);
+}
+
+#[test]
+fn outside_herdr_a_bare_adopt_takes_none_and_says_which_there_are() {
+    let env = Env::new();
+    three(&env);
+    let files = || ["new-1", "mid-1", "old-1"].map(|id| env.session_file(id));
+    let before = files();
+    let listed = [
+        header("new-1", "active 5m ago") + "  Loop of new-1\n",
+        header("mid-1", "active 2h ago") + "  Loop of mid-1\n",
+        header("old-1", "active 3d ago") + "  Loop of old-1\n",
+    ]
+    .concat();
+    // A session in no terminal, and a person in a shell, to take or drop.
+    for args in [&["adopt"][..], &["adopt", "--drop"]] {
+        assert_eq!(
+            run(&env, "b", None, args),
+            (1, listed.clone(), WHICH.into()),
+            "{args:?}"
+        );
+        assert_eq!(
+            read(&env.run(None, args)),
+            (1, listed.clone(), WHICH.into())
+        );
+    }
+    assert_eq!(files(), before);
+    assert_eq!(env.session_file("b"), None);
+    assert!(env.ledgers().is_empty());
+    // With none to take there is nothing to choose.
+    let other = env.dir.path().join("other");
+    fs::create_dir_all(&other).unwrap();
+    let out = env.command(None, &other).arg("adopt").output().unwrap();
+    assert_eq!(read(&out), ok("", NONE_LEFT));
+    // Said which, or all, it takes them.
+    assert_eq!(run(&env, "b", None, &["adopt", "new"]).0, 0);
+    // To a person, the session that took one looks ended too.
+    assert_eq!(
+        env.ok(None, &["adopt", "--all"]),
+        "1. Loop of old-1\n2. Loop of mid-1\n3. Loop of new-1\n"
+    );
 }
 
 #[test]
