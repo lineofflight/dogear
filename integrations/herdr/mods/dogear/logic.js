@@ -162,9 +162,11 @@ export function tabLabel(tab, lead) {
   return (tab.name === prog || !tab.named) && telling ? live : base;
 }
 
-// A panel button's width besides its words: 9px in at each side, and a 14px
-// icon 6px from the words. Without words, it is 32px wide.
-export const BUTTON_ROOM = 9 + 14 + 6 + 9;
+// Files and Changes' panel buttons besides their words: 9px in at each side,
+// and a 14px icon 6px from the words. Without words, 32px wide.
+const PANEL_ROOM = 9 + 14 + 6 + 9;
+// Dogear's own button besides its words: text only, 9px in at each side.
+export const BUTTON_ROOM = 9 + 9;
 // The least room left between the strip's + button and the Dogear button.
 const CLEAR = 8;
 
@@ -217,7 +219,7 @@ export function buttonInStrip(s) {
     reach += drawn + (tab.active && !compact ? 18 : 0);
   }
 
-  const panel = (text) => (labels ? BUTTON_ROOM + text : 32);
+  const panel = (text) => (labels ? PANEL_ROOM + text : 32);
   const end = right + captionWidth + (files ? panel(s.files) : 0) + (changes ? panel(s.changes) : 0);
   const room = s.width - end - reach - CLEAR;
   if (labels && BUTTON_ROOM + s.full <= room) return { right: end, width: BUTTON_ROOM + s.full, compact: false };
