@@ -39,10 +39,9 @@ const MOD = "dogear";
 // The window that places the button: kept, so it comes back on each start
 // (and when its layout shows again), with no frame and nothing to see.
 const KEEPER = { mod: MOD, kind: "window", key: MOD, keep: true, frame: "none", props: { kept: true } };
-// The button, as sheet-tabs draws Files and Changes: 28px tall, 9px in, a
-// 14px icon 6px from its words at 12.5px, 7px corners (BUTTON_ROOM in all
-// besides the words).
-const BUTTON = { height: 28, pad: 9, icon: 14, gap: 6, size: 12.5, radius: 7 };
+// The button, text only: 28px tall, 9px in, 12.5px words, 7px corners, no
+// icon (BUTTON_ROOM in all besides the words).
+const BUTTON = { height: 28, pad: 9, size: 12.5, radius: 7 };
 // sheet-tabs' strip lines its buttons up in a row this tall at its bottom.
 const STRIP_ROW = 35;
 // Without the strip: a status bar's height where the layout doesn't say, and
@@ -576,7 +575,6 @@ export default class DogearButton extends View {
           .id("dogear-button")
           .h(BUTTON.height)
           .px(BUTTON.pad)
-          .gap(BUTTON.gap)
           .flex_none()
           .items_center()
           .rounded(BUTTON.radius)
@@ -594,7 +592,6 @@ export default class DogearButton extends View {
             this.pressOpen = false;
             if (!open) keeper?.openList();
           })
-          .child(svg("mods/dogear/dogear.svg").size(BUTTON.icon))
           .child(compact ? String(n) : plural(n))
       );
   }

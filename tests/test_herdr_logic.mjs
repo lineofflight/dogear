@@ -121,28 +121,29 @@ test("buttonInStrip puts the button just left of Files and Changes, clear of the
     });
 
   // Wide: in line with Files (9 + 14 + 6 + 27 + 9) and Changes (89), 12px in.
-  assert.deepEqual(strip(1529, [tab(268, { active: true, status: "done" }), tab(55, { status: "idle" })]), { right: 166, width: 81, compact: false });
+  assert.deepEqual(strip(1529, [tab(268, { active: true, status: "done" }), tab(55, { status: "idle" })]), { right: 166, width: 61, compact: false });
 
   // Tabs reaching toward it: the count alone, then nothing.
-  assert.deepEqual(strip(700, [tab(120, { active: true }), tab(160)]), { right: 166, width: 45, compact: true });
+  assert.deepEqual(strip(700, [tab(140, { active: true }), tab(160)]), { right: 166, width: 25, compact: true });
   assert.equal(strip(800, [tab(100, { active: true }), tab(100), tab(100), tab(100), tab(100)]), null);
 
   // Files and Changes showing only their icons: the count alone, beside them.
-  assert.deepEqual(strip(300, [tab(40, { active: true })]), { right: 76, width: 45, compact: true });
+  assert.deepEqual(strip(300, [tab(40, { active: true })]), { right: 76, width: 25, compact: true });
   // No room for them at all: none for the button either.
   assert.equal(strip(200, [tab(40, { active: true })]), null);
 
   // Without Files and Changes: at the strip's right end.
-  assert.deepEqual(strip(600, [tab(50, { active: true })], { panels: [] }), { right: 12, width: 81, compact: false });
+  assert.deepEqual(strip(600, [tab(50, { active: true })], { panels: [] }), { right: 12, width: 61, compact: false });
 
   // The window's own buttons, on Windows, come after them.
   const windows = { platform: "windows", titlebar: "none", fullscreen: false, buttons: true };
-  assert.deepEqual(strip(1000, [tab(50, { active: true })], { window: windows }), { right: 282, width: 81, compact: false });
+  assert.deepEqual(strip(1000, [tab(50, { active: true })], { window: windows }), { right: 282, width: 61, compact: false });
 
   // With the sidebar hidden, the tabs start past the traffic lights and the button that shows it.
   const hidden = { window: { ...mac, fullscreen: false }, sidebar: { id: "sidebar", hidden: true, size: { px: 268 } } };
   const one = [tab(50, { active: true })];
-  assert.deepEqual(strip(521, one, hidden), { right: 166, width: 81, compact: false });
-  assert.deepEqual(strip(520, one, hidden), { right: 166, width: 45, compact: true });
-  assert.equal(strip(484, one, hidden), null);
+  assert.deepEqual(strip(501, one, hidden), { right: 166, width: 61, compact: false });
+  assert.deepEqual(strip(500, one, hidden), { right: 166, width: 25, compact: true });
+  assert.equal(strip(464, one, hidden), null);
+  assert.deepEqual(strip(465, one, hidden), { right: 166, width: 25, compact: true });
 });
