@@ -1,10 +1,10 @@
-//! `dogear ui`, also `dogear pick`: the open loops of the workspace's
+//! `dogear ui`, also `dogear pick`: the dogears of the workspace's
 //! sessions, or of every workspace's, on a full screen for a person to
 //! search, copy, print or paste into a Rex block, dismiss and take back.
 //!
-//! `App` is all of what it does without a terminal: the loops, what is
+//! `App` is all of what it does without a terminal: the dogears, what is
 //! selected and typed, and what a key comes to. A dismissal goes through
-//! the loop's own `Store`, so a session's Herdr label follows. `run` puts
+//! the dogear's own `Store`, so a session's Herdr label follows. `run` puts
 //! it on the screen, drawn to `/dev/tty` so that stdout stays free for
 //! `--print`, and reads the ledgers again every half second in a thread,
 //! as each may ask Herdr for a label.
@@ -50,7 +50,7 @@ const SHOWN: Duration = Duration::from_secs(4);
 /// `PATH`.
 const REX_APP: &str = "/Applications/Rex.app/Contents/Helpers/Rex Server.rex/Contents/MacOS/rex";
 
-/// What Enter does with the selected loop.
+/// What Enter does with the selected dogear.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Action {
     /// Copies it, and stays.
@@ -107,7 +107,7 @@ fn stated(value: Option<String>) -> Option<String> {
     (!value.is_empty()).then_some(value)
 }
 
-/// Whose loops are shown.
+/// Whose dogears are shown.
 enum Scope {
     /// Those beside this ledger, the command's own, or everyone's.
     Groups { own: Store, all: bool },
@@ -119,7 +119,7 @@ impl Scope {
     fn load(&self) -> Result<Vec<Group>, Error> {
         match self {
             Scope::Groups { own, all } => workspace::gather(own, *all),
-            // One whose loops are all closed keeps no file.
+            // One whose dogears are all closed keeps no file.
             Scope::Session(id) => Ok(store::kept(id).map(Group::of).into_iter().collect()),
         }
     }
@@ -130,7 +130,7 @@ impl Scope {
 enum Outcome {
     Stay,
     Quit,
-    /// Enter, on the loop with this text.
+    /// Enter, on the dogear with this text.
     Pick(String),
 }
 
@@ -152,7 +152,7 @@ struct Message {
 
 /// The screen's state.
 struct App {
-    /// Whose loops these are, as the top bar says.
+    /// Whose dogears these are, as the top bar says.
     place: String,
     /// Whether they are every workspace's, so that each group names its.
     all: bool,
@@ -163,9 +163,9 @@ struct App {
     order: Vec<String>,
     /// What was typed after `/`, while filtering.
     filter: Option<String>,
-    /// The selected loop, by its group's key and its id.
+    /// The selected dogear, by its group's key and its id.
     selected: Option<(String, String)>,
-    /// Its place among the loops shown.
+    /// Its place among the dogears shown.
     at: usize,
     undo: Vec<Undo>,
     message: Option<Message>,
@@ -197,11 +197,11 @@ impl App {
     }
 
     /// Shows `groups` in place of what is there, the cursor staying on
-    /// its loop. Groups stay in the order they were first shown in, and a
+    /// its dogear. Groups stay in the order they were first shown in, and a
     /// new one goes before the one it was read before.
     fn reload(&mut self, groups: Vec<Group>) {
         self.groups = groups;
-        self.groups.retain(|group| !group.loops.is_empty());
+        self.groups.retain(|group| !group.dogears.is_empty());
         let mut next = self.order.len();
         for group in self.groups.iter().rev() {
             let key = group.key();
@@ -220,7 +220,7 @@ impl App {
             .sort_by_key(|group| order.iter().position(|key| *key == group.key()));
     }
 
-    /// The loops shown, those that hold what was typed, as the places of
+    /// The dogears shown, those that hold what was typed, as the places of
     /// their group and of theirs in it.
     fn shown(&self) -> Vec<(usize, usize)> {
         let query = self.filter.as_deref().unwrap_or_default().trim();
@@ -230,7 +230,7 @@ impl App {
             .iter()
             .enumerate()
             .flat_map(|(g, group)| {
-                let entries = group.loops.iter().enumerate();
+                let entries = group.dogears.iter().enumerate();
                 entries
                     .filter(|(_, entry)| holds(entry))
                     .map(move |(e, _)| (g, e))
@@ -241,10 +241,10 @@ impl App {
 
     fn name(&self, (g, e): (usize, usize)) -> (String, String) {
         let group = &self.groups[g];
-        (group.key(), group.loops[e].id.clone())
+        (group.key(), group.dogears[e].id.clone())
     }
 
-    /// Finds the selected loop among those shown. If it has gone, the one
+    /// Finds the selected dogear among those shown. If it has gone, the one
     /// now in its place is selected. With none shown, it stays selected
     /// for when the filter lets it back.
     fn settle(&mut self) {
@@ -252,7 +252,7 @@ impl App {
         let selected = self.selected.as_ref();
         let found = shown
             .iter()
-            .position(|loop_at| Some(&self.name(*loop_at)) == selected);
+            .position(|dogear_at| Some(&self.name(*dogear_at)) == selected);
         if let Some(at) = found {
             self.at = at;
         } else if let Some(last) = shown.len().checked_sub(1) {
@@ -261,12 +261,12 @@ impl App {
         }
     }
 
-    /// The selected loop, if it is shown.
+    /// The selected dogear, if it is shown.
     fn current(&self) -> Option<(usize, usize)> {
         self.shown().get(self.at).copied()
     }
 
-    /// Moves the cursor a loop down or up, round at the ends.
+    /// Moves the cursor a dogear down or up, round at the ends.
     fn step(&mut self, down: bool) {
         let shown = self.shown();
         if !shown.is_empty() {
@@ -296,7 +296,7 @@ impl App {
             KeyCode::Down => self.step(true),
             KeyCode::Enter => {
                 if let Some((g, e)) = self.current() {
-                    return Outcome::Pick(self.groups[g].loops[e].t.clone());
+                    return Outcome::Pick(self.groups[g].dogears[e].t.clone());
                 }
             }
             code => match &mut self.filter {
@@ -325,13 +325,13 @@ impl App {
         Outcome::Stay
     }
 
-    /// Closes the selected loop where it is kept.
+    /// Closes the selected dogear where it is kept.
     fn dismiss(&mut self) {
         let Some((g, e)) = self.current() else {
             return;
         };
         let group = self.groups[g].clone();
-        let (store, entry) = (group.store(), group.loops[e].clone());
+        let (store, entry) = (group.store(), group.dogears[e].clone());
         match store.close(std::slice::from_ref(&entry)) {
             Ok(true) => {
                 self.undo.push(Undo {
@@ -346,12 +346,12 @@ impl App {
             Err(e) => return self.say(e.message, true),
         }
         self.changes += 1;
-        self.groups[g].loops.remove(e);
-        self.groups.retain(|group| !group.loops.is_empty());
+        self.groups[g].dogears.remove(e);
+        self.groups.retain(|group| !group.dogears.is_empty());
         self.settle();
     }
 
-    /// Takes back the last loop dismissed.
+    /// Takes back the last dogear dismissed.
     fn restore(&mut self) {
         let Some(undo) = self.undo.pop() else {
             return self.say("Nothing to undo", false);
@@ -364,14 +364,14 @@ impl App {
         let key = undo.group.key();
         let id = undo.entry.id.clone();
         match self.groups.iter_mut().find(|group| group.key() == key) {
-            Some(group) if group.loops.iter().any(|open| open.id == id) => {}
+            Some(group) if group.dogears.iter().any(|open| open.id == id) => {}
             Some(group) => {
-                let at = undo.at.min(group.loops.len());
-                group.loops.insert(at, undo.entry);
+                let at = undo.at.min(group.dogears.len());
+                group.dogears.insert(at, undo.entry);
             }
             None => {
                 let mut group = undo.group;
-                group.loops = vec![undo.entry];
+                group.dogears = vec![undo.entry];
                 self.groups.push(group);
                 self.sort();
             }
@@ -389,12 +389,12 @@ impl App {
         }
     }
 
-    /// What the list says with no loop to show.
+    /// What the list says with no dogear to show.
     fn nothing(&self) -> String {
         match &self.filter {
             Some(query) if !self.groups.is_empty() => format!("Nothing matches \"{query}\"."),
-            _ if self.all => "No open loops in any workspace.".into(),
-            _ => format!("No open loops in {}.", self.place),
+            _ if self.all => "No dogears in any workspace.".into(),
+            _ => format!("No dogears in {}.", self.place),
         }
     }
 
@@ -412,7 +412,7 @@ impl App {
                 let title = fit(&group.title(self.all), width.saturating_sub(2));
                 lines.push(Line::styled(format!(" {title}"), muted()));
             }
-            let entry = &group.loops[e];
+            let entry = &group.dogears[e];
             let age = entry.at.map(|at| ledger::age(at, now)).unwrap_or_default();
             let color = entry
                 .at
@@ -448,7 +448,7 @@ impl App {
         .areas(frame.area());
         let width = usize::from(list.width);
 
-        let open: usize = self.groups.iter().map(|group| group.loops.len()).sum();
+        let open: usize = self.groups.iter().map(|group| group.dogears.len()).sum();
         let open = format!("{open} open");
         let place = fit(&self.place, width.saturating_sub(open.len() + 4));
         frame.render_widget(
@@ -467,7 +467,7 @@ impl App {
             let nothing = format!(" {}", self.nothing());
             frame.render_widget(Line::styled(nothing, muted()), list);
         } else {
-            // As little scrolled as shows the selected loop, and, where
+            // As little scrolled as shows the selected dogear, and, where
             // there is room, the line above, a group's header at its
             // first.
             let height = usize::from(list.height).max(1);
@@ -657,12 +657,12 @@ fn copy(text: &str) -> Result<(), String> {
 }
 
 /// Types `text` at the prompt in the Rex block `block`, without Enter: a
-/// loop's text is one line, with no control characters.
+/// dogear's text is one line, with no control characters.
 fn send_to_rex(block: &str, text: &str) -> Result<(), String> {
     let bin = on_path("rex")
         .or_else(|| Some(PathBuf::from(REX_APP)).filter(|bin| bin.is_file()))
         .ok_or("dogear: rex not found")?;
-    // Past `--`, a loop that starts with a dash is no flag.
+    // Past `--`, a dogear that starts with a dash is no flag.
     let out = Command::new(bin)
         .args(["send", "-b", block, "--", text])
         .stdin(Stdio::null())
@@ -785,17 +785,17 @@ mod tests {
     const CC: &str = "3f2a9c1b-0000-4000-8000-000000000001";
     const CX: &str = "0199aaaa-1111-7000-8000-000000000002";
 
-    /// Writes the file of the session `id` with `loops`, each a text and
+    /// Writes the file of the session `id` with `dogears`, each a text and
     /// how old it is, in a workspace called `shop`.
-    fn session(dir: &TempDir, id: &str, agent: &str, loops: &[(&str, u64)]) -> PathBuf {
-        let loops: Vec<Value> = loops
+    fn session(dir: &TempDir, id: &str, agent: &str, dogears: &[(&str, u64)]) -> PathBuf {
+        let dogears: Vec<Value> = dogears
             .iter()
             .map(|(t, old)| json!({ "t": t, "at": NOW - old }))
             .collect();
         let file = dir.path().join(format!("{id}.json"));
         let data = json!({
             "session": id,
-            "loops": loops,
+            "dogears": dogears,
             "workspace": "/code/shop",
             "agent": agent,
             "pane": "tmux:%1",
@@ -812,7 +812,7 @@ mod tests {
             .collect()
     }
 
-    /// A Claude Code session with three loops, and a Codex one with two.
+    /// A Claude Code session with three dogears, and a Codex one with two.
     fn two(dir: &TempDir) -> (PathBuf, PathBuf) {
         let cc = [
             ("Decide retry limit", 60),
@@ -840,10 +840,10 @@ mod tests {
         }
     }
 
-    /// The text of the selected loop, and none where none is shown.
+    /// The text of the selected dogear, and none where none is shown.
     fn at(app: &App) -> &str {
         app.current()
-            .map_or("", |(g, e)| app.groups[g].loops[e].t.as_str())
+            .map_or("", |(g, e)| app.groups[g].dogears[e].t.as_str())
     }
 
     fn said(app: &App) -> &str {
@@ -871,7 +871,7 @@ mod tests {
     }
 
     #[test]
-    fn options_say_whose_loops_and_what_enter_does() {
+    fn options_say_whose_dogears_and_what_enter_does() {
         let options = |all, session: Option<&str>, action| {
             Some(Options {
                 all,
@@ -906,7 +906,7 @@ mod tests {
     }
 
     #[test]
-    fn keys_move_over_loops_alone_and_round_at_the_ends() {
+    fn keys_move_over_dogears_alone_and_round_at_the_ends() {
         let dir = tempfile::tempdir().unwrap();
         let (cc, cx) = two(&dir);
         let mut app = app(&[&cc, &cx]);
@@ -956,7 +956,7 @@ mod tests {
         for _ in 0..6 {
             press(&mut app, KeyCode::Backspace);
         }
-        // Back on the loop it was on before nothing matched.
+        // Back on the dogear it was on before nothing matched.
         assert_eq!(at(&app), "Review the README");
 
         assert_eq!(press(&mut app, KeyCode::Esc), Outcome::Stay);
@@ -968,7 +968,7 @@ mod tests {
     }
 
     #[test]
-    fn a_reload_keeps_the_cursor_on_its_loop() {
+    fn a_reload_keeps_the_cursor_on_its_dogear() {
         let dir = tempfile::tempdir().unwrap();
         let (cc, cx) = two(&dir);
         let mut app = app(&[&cc, &cx]);
@@ -1002,7 +1002,7 @@ mod tests {
     }
 
     #[test]
-    fn a_dismissal_closes_the_loop_in_its_file_and_undo_puts_it_back() {
+    fn a_dismissal_closes_the_dogear_in_its_file_and_undo_puts_it_back() {
         let dir = tempfile::tempdir().unwrap();
         let (cc, cx) = two(&dir);
         let before = Kept::read(cc.clone()).unwrap().saved;
@@ -1013,8 +1013,8 @@ mod tests {
         assert_eq!(at(&app), "Pick a name");
         let texts = |file: &Path| -> Vec<String> {
             let kept = Kept::read(file.to_path_buf());
-            let loops = kept.map(|kept| kept.saved.loops).unwrap_or_default();
-            loops.into_iter().map(|entry| entry.t).collect()
+            let dogears = kept.map(|kept| kept.saved.dogears).unwrap_or_default();
+            dogears.into_iter().map(|entry| entry.t).collect()
         };
         assert_eq!(texts(&cc), ["Decide retry limit", "Pick a name"]);
 
@@ -1048,7 +1048,7 @@ mod tests {
     }
 
     #[test]
-    fn a_loop_closed_or_added_elsewhere_meanwhile_is_respected() {
+    fn a_dogear_closed_or_added_elsewhere_meanwhile_is_respected() {
         let dir = tempfile::tempdir().unwrap();
         let (cc, _) = two(&dir);
         let mut app = app(&[&cc]);
@@ -1068,7 +1068,7 @@ mod tests {
     }
 
     #[test]
-    fn a_ledger_that_cannot_be_written_says_so_and_keeps_the_loop() {
+    fn a_ledger_that_cannot_be_written_says_so_and_keeps_the_dogear() {
         let dir = tempfile::tempdir().unwrap();
         let (cc, _) = two(&dir);
         let mut app = app(&[&cc]);
@@ -1082,7 +1082,7 @@ mod tests {
     }
 
     #[test]
-    fn the_screen_groups_loops_under_their_sessions_with_ages_at_the_right() {
+    fn the_screen_groups_dogears_under_their_sessions_with_ages_at_the_right() {
         let dir = tempfile::tempdir().unwrap();
         let (cc, cx) = two(&dir);
         let mut app = app(&[&cc, &cx]);
@@ -1138,7 +1138,7 @@ mod tests {
         assert!(shown[9].contains("Enter print"));
         app.reload(Vec::new());
         let shown = rows(&screen(&mut app, 60, 10));
-        assert_eq!(shown[2], " No open loops in any workspace.");
+        assert_eq!(shown[2], " No dogears in any workspace.");
     }
 
     #[test]
@@ -1146,7 +1146,7 @@ mod tests {
         let mut app = app(&[]);
         let shown = rows(&screen(&mut app, 40, 8));
         assert!(shown[0].ends_with("0 open"));
-        assert_eq!(shown[2], " No open loops in shop.");
+        assert_eq!(shown[2], " No dogears in shop.");
         for code in [KeyCode::Down, KeyCode::Enter, KeyCode::Char('d')] {
             assert_eq!(press(&mut app, code), Outcome::Stay);
         }
@@ -1155,14 +1155,14 @@ mod tests {
     #[test]
     fn the_list_scrolls_with_the_cursor_and_fits_any_size() {
         let dir = tempfile::tempdir().unwrap();
-        let texts: Vec<String> = (0..30).map(|n| format!("Loop {n} 日本語")).collect();
-        let loops: Vec<(&str, u64)> = texts.iter().map(|text| (text.as_str(), 0)).collect();
-        let file = session(&dir, CC, "claude-code", &loops);
+        let texts: Vec<String> = (0..30).map(|n| format!("Dogear {n} 日本語")).collect();
+        let dogears: Vec<(&str, u64)> = texts.iter().map(|text| (text.as_str(), 0)).collect();
+        let file = session(&dir, CC, "claude-code", &dogears);
         let mut app = app(&[&file]);
         for n in 0..30 {
             let shown = rows(&screen(&mut app, 40, 10));
             let marked = shown.iter().find(|row| row.starts_with(" › ")).unwrap();
-            assert!(marked.contains(&format!("Loop {n} ")), "{marked}");
+            assert!(marked.contains(&format!("Dogear {n} ")), "{marked}");
             kind(&mut app, "j");
         }
         // Round to the first, whose header shows.

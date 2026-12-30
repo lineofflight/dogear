@@ -1,5 +1,5 @@
 #!/bin/sh
-# The ledger without the loop the user names: it reached their tab from
+# The ledger without the dogear the user names: it reached their tab from
 # elsewhere, an earlier session's or a hand-off. One of this session's
 # own stays.
 set -eu

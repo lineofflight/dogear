@@ -1,6 +1,6 @@
 # Dogear for Rex
 
-`dogear.lua` adds a `dogear` action to Rex. It opens a split beside the focused terminal with the open loops of the workspace that terminal is in, through `dogear ui`. Enter pastes the selected loop at the terminal's prompt, without submitting it, and closes the split. `/` searches, `d` dismisses, `u` takes a dismissal back and `q` closes the split.
+`dogear.lua` adds a `dogear` action to Rex. It opens a split beside the focused terminal with the dogears of the workspace that terminal is in, through `dogear ui`. Enter pastes the selected dogear at the terminal's prompt, without submitting it, and closes the split. `/` searches, `d` dismisses, `u` takes a dismissal back and `q` closes the split.
 
 ## Install
 
@@ -27,7 +27,7 @@ rex config reload
 
 With `XDG_CONFIG_HOME` set, both files go in `rex/` there.
 
-The action is also in the command palette, as "Dogear: Open Loops", and runs from a shell with `rex do dogear`. To see every workspace's loops, bind it with an argument:
+The action is also in the command palette, as "Dogear: Show", and runs from a shell with `rex do dogear`. To see every workspace's dogears, bind it with an argument:
 
 ```lua
 rex.bind("shift+alt+cmd+o", "dogear", { all = true })
@@ -37,7 +37,7 @@ The split runs `dogear` with your login shell's `PATH`, with `~/.local/bin` in f
 
 ## Without the action
 
-`dogear ui` works in any Rex terminal, where Enter copies the loop. `dogear ui --rex-target <block>` pastes it into that block instead, given as `rex block ls` lists it. It runs `rex send`, and finds Rex.app's own `rex` when there's none on your `PATH`.
+`dogear ui` works in any Rex terminal, where Enter copies the dogear. `dogear ui --rex-target <block>` pastes it into that block instead, given as `rex block ls` lists it. It runs `rex send`, and finds Rex.app's own `rex` when there's none on your `PATH`.
 
 ## Status
 

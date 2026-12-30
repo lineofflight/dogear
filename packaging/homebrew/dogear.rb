@@ -1,6 +1,6 @@
 # Rendered from packaging/homebrew/dogear.rb in lineofflight/dogear on each release.
 class Dogear < Formula
-  desc "Open loops ledger for coding agents"
+  desc "Ledger of open questions and parked ideas for coding agents"
   homepage "https://lineofflight.dev/dogear/"
   version "@VERSION@"
   license "MIT"

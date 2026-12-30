@@ -1,9 +1,9 @@
-//! `dogear status`: how many loops are open and how old the oldest is,
+//! `dogear status`: how many dogears are open and how old the oldest is,
 //! on one line, as `3 open · 2d`, for a status line, a prompt or a bar to
 //! show. Nothing at all with none open. It only reads: no file is touched
 //! and no label rewritten, however often it runs.
 //!
-//! Whose loops, by the first of these that says: `--session`; the JSON an
+//! Whose dogears, by the first of these that says: `--session`; the JSON an
 //! agent's status line gives on stdin, as Claude Code's does, with the
 //! session in `session_id`; the session id an agent gives its shell
 //! commands; the session last seen in this pane, under Rex, tmux or
@@ -65,12 +65,12 @@ impl Color {
     }
 }
 
-/// Whose loops were counted.
+/// Whose dogears were counted.
 struct Found {
     /// How they were found: `session`, `pane`, `terminal` or `workspace`.
     scope: &'static str,
     session: Option<String>,
-    loops: Vec<Entry>,
+    dogears: Vec<Entry>,
 }
 
 /// Whether `DOGEAR_SURFACE` says the agent shows the count itself.
@@ -84,7 +84,7 @@ pub fn seen() -> Option<u64> {
     fs::read_to_string(file).ok()?.trim().parse().ok()
 }
 
-/// Whether the user has somewhere to see their open loops besides the
+/// Whether the user has somewhere to see their dogears besides the
 /// agent's replies: Herdr, an integration that says so, or a status line
 /// that ran in the last week.
 pub fn ambient() -> bool {
@@ -137,11 +137,11 @@ fn named(id: &str) -> Option<Kept> {
     (found.len() == 1).then(|| found.remove(0))
 }
 
-/// The loops of the session `id`, none where it keeps no file.
+/// The dogears of the session `id`, none where it keeps no file.
 fn of_session(id: String, kept: Option<Kept>) -> Found {
     Found {
         scope: "session",
-        loops: kept.as_ref().map(Kept::shown).unwrap_or_default(),
+        dogears: kept.as_ref().map(Kept::shown).unwrap_or_default(),
         session: Some(kept.map_or(id, |kept| kept.id)),
     }
 }
@@ -170,7 +170,7 @@ fn find(session: Option<String>, piped: Option<&Value>) -> Found {
     {
         return Found {
             scope: "pane",
-            loops: kept.shown(),
+            dogears: kept.shown(),
             session: Some(kept.id),
         };
     }
@@ -180,7 +180,7 @@ fn find(session: Option<String>, piped: Option<&Value>) -> Found {
         return Found {
             scope: "terminal",
             session: label.session,
-            loops: label.loops,
+            dogears: label.dogears,
         };
     }
     // The workspace the status line says it shows, else this one.
@@ -194,20 +194,20 @@ fn find(session: Option<String>, piped: Option<&Value>) -> Found {
     Found {
         scope: "workspace",
         session: None,
-        loops: groups.as_deref().map(workspace::all).unwrap_or_default(),
+        dogears: groups.as_deref().map(workspace::all).unwrap_or_default(),
     }
 }
 
 /// `3 open · 2d`: how many, and the age of the oldest whose age is known.
-fn text(loops: &[Entry], now: u64) -> String {
-    let oldest = loops.iter().filter_map(|entry| entry.at).min();
+fn text(dogears: &[Entry], now: u64) -> String {
+    let oldest = dogears.iter().filter_map(|entry| entry.at).min();
     match oldest {
-        Some(at) => format!("{} open · {}", loops.len(), ledger::age(at, now)),
-        None => format!("{} open", loops.len()),
+        Some(at) => format!("{} open · {}", dogears.len(), ledger::age(at, now)),
+        None => format!("{} open", dogears.len()),
     }
 }
 
-/// The color, of a terminal's 256, for loops whose oldest is `age`
+/// The color, of a terminal's 256, for dogears whose oldest is `age`
 /// seconds old, if any.
 pub(crate) fn color(age: u64) -> Option<u8> {
     match age {
@@ -247,18 +247,18 @@ pub fn run(args: &[String]) -> Option<()> {
         None => piped(),
     };
     let found = find(session, piped.as_ref());
-    let oldest = found.loops.iter().filter_map(|entry| entry.at).min();
+    let oldest = found.dogears.iter().filter_map(|entry| entry.at).min();
     let mut out = String::new();
     if as_json {
         let status = json!({
-            "open": found.loops.len(),
+            "open": found.dogears.len(),
             "oldest": oldest,
             "age": oldest.map(|at| ledger::age(at, now)),
             "scope": found.scope,
             "session": found.session,
         });
         out = format!("{status}\n");
-    } else if !found.loops.is_empty() {
+    } else if !found.dogears.is_empty() {
         // An agent's status line is no terminal, but shows colors.
         let shows = std::io::stdout().is_terminal() || piped.is_some();
         let plain = env::var_os("NO_COLOR").is_some_and(|no| !no.is_empty());
@@ -267,7 +267,7 @@ pub fn run(args: &[String]) -> Option<()> {
             Color::Never => false,
             Color::Auto => shows && !plain,
         };
-        let text = text(&found.loops, now);
+        let text = text(&found.dogears, now);
         let color = oldest
             .and_then(|at| color(now.saturating_sub(at)))
             .filter(|_| on);
@@ -286,8 +286,8 @@ mod tests {
 
     #[test]
     fn the_line_counts_and_ages_the_oldest() {
-        let loops = ledger::parse(r#"[{"t":"a","at":1000}, {"t":"b"}, {"t":"c","at":500}]"#);
-        assert_eq!(text(&loops, 500 + 2 * DAY), "3 open · 2d");
+        let dogears = ledger::parse(r#"[{"t":"a","at":1000}, {"t":"b"}, {"t":"c","at":500}]"#);
+        assert_eq!(text(&dogears, 500 + 2 * DAY), "3 open · 2d");
         assert_eq!(text(&ledger::parse(r#"["a"]"#), 9), "1 open");
     }
 

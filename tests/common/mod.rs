@@ -3,8 +3,8 @@
 //! keeps every terminal's labels in a JSON file, and `dogear mcp`'s daily
 //! check for a release turned off.
 //!
-//! What `ok` and `session` return has each loop's id and age taken off,
-//! as `plain` does, so a test of which loops a ledger holds reads as the
+//! What `ok` and `session` return has each dogear's id and age taken off,
+//! as `plain` does, so a test of which dogears a ledger holds reads as the
 //! list does without them. `run` returns a command's output as it is.
 
 #![allow(dead_code)]
@@ -38,7 +38,7 @@ const AMBIENT: [&str; 8] = [
     "PI_CODING_AGENT_DIR",
 ];
 
-/// `text` with each loop's id and age taken off its line: `1. [a3f1]
+/// `text` with each dogear's id and age taken off its line: `1. [a3f1]
 /// Pick a name (18m)` as `1. Pick a name`. Any other line stays as it is.
 pub fn plain(text: &str) -> String {
     let is_id = |id: &str| id.len() == 4 && id.bytes().all(|b| b.is_ascii_hexdigit());
@@ -71,10 +71,10 @@ pub fn plain(text: &str) -> String {
         .collect()
 }
 
-/// The texts of the loops `list --json` printed.
+/// The texts of the dogears `list --json` printed.
 pub fn texts(json: &str) -> Vec<String> {
-    let loops: Vec<Value> = serde_json::from_str(json).unwrap();
-    loops
+    let dogears: Vec<Value> = serde_json::from_str(json).unwrap();
+    dogears
         .iter()
         .map(|entry| entry["t"].as_str().unwrap().to_string())
         .collect()
@@ -211,7 +211,7 @@ impl Env {
     }
 
     /// The `herdr.dogear.mirror` label of `terminal`, if set: the session
-    /// that last mirrored its ledger there, and the loops as it left them.
+    /// that last mirrored its ledger there, and the dogears as it left them.
     pub fn mirror(&self, terminal: &str) -> Option<Value> {
         let mirror = self.state()[terminal]["herdr.dogear.mirror"]
             .as_str()
@@ -235,7 +235,7 @@ impl Env {
             .collect()
     }
 
-    /// Dismisses from `terminal`'s label every loop but those in `keep`,
+    /// Dismisses from `terminal`'s label every dogear but those in `keep`,
     /// as Herdr's drawer does: the last one gone removes the label.
     pub fn dismiss_all_but(&self, terminal: &str, keep: &[&str]) {
         let label = self.label(terminal).unwrap_or_else(|| "[]".into());
@@ -371,7 +371,7 @@ impl Env {
     }
 
     /// stdout of a run that must succeed, as the agent session `id`
-    /// makes it, each loop without its id and age.
+    /// makes it, each dogear without its id and age.
     pub fn session(&self, id: &str, terminal: Option<&str>, args: &[&str]) -> String {
         let out = self
             .command(terminal, &self.work())
@@ -387,7 +387,7 @@ impl Env {
         plain(&String::from_utf8(out.stdout).unwrap())
     }
 
-    /// stdout of a run that must succeed, each loop without its id and
+    /// stdout of a run that must succeed, each dogear without its id and
     /// age.
     pub fn ok(&self, terminal: Option<&str>, args: &[&str]) -> String {
         let out = self.run(terminal, args);

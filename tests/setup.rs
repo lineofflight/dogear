@@ -573,7 +573,7 @@ fn claude_code_keeps_a_status_line_of_its_own() {
     // The server is new, and how to show the count is for the user.
     assert_eq!(
         claude_line(&out),
-        "Claude Code: your status line is left as it is; to show open loops in it, pipe its input to: dogear status\nClaude Code: set up"
+        "Claude Code: your status line is left as it is; to show dogears in it, pipe its input to: dogear status\nClaude Code: set up"
     );
     assert_eq!(fs::read_to_string(env.settings()).unwrap(), settings);
     assert_eq!(
@@ -750,7 +750,7 @@ fn doctor_says_what_this_install_is_and_where_it_stands() {
             .ends_with("Rex: block b7, which dogear status finds a session by\n")
     );
 
-    // Inside Herdr, the tab is where loops show, and Herdr isn't asked.
+    // Inside Herdr, the tab is where dogears show, and Herdr isn't asked.
     let text = report(env.dogear(&["doctor"]).env("HC_TERMINAL_ID", "t8k"));
     assert!(text.contains("\nterminal: Herdr t8k\n"), "{text}");
     assert!(

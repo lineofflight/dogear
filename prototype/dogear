@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Manage session-scoped Herdr open loops on a terminal's herdr.dogear label."""
+"""Manage session-scoped Herdr dogears on a terminal's herdr.dogear label."""
 
 from __future__ import annotations
 

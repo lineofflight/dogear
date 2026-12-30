@@ -1,6 +1,6 @@
-//! `dogear adopt`: the loops of sessions that ended without closing them,
+//! `dogear adopt`: the dogears of sessions that ended without closing them,
 //! taken on or dropped from another session of the same workspace. What
-//! a run printed is read with each loop's id and age taken off.
+//! a run printed is read with each dogear's id and age taken off.
 
 mod common;
 
@@ -13,7 +13,7 @@ use std::time::{Duration, SystemTime};
 
 const T: Option<&str> = Some("t8k");
 const T3: Option<&str> = Some("rig/t3");
-const NONE_LEFT: &str = "dogear: no orphaned loops\n";
+const NONE_LEFT: &str = "dogear: no orphaned dogears\n";
 
 /// What a bare `adopt` says where no Herdr terminal tells a session
 /// still running from one that ended.
@@ -76,7 +76,7 @@ fn workspace(env: &Env) -> String {
 /// Three sessions of the workspace ended outside Herdr, `new-1` last.
 fn three(env: &Env) {
     for (id, minutes) in [("mid-1", 125), ("old-1", 3 * 24 * 60), ("new-1", 5)] {
-        env.session(id, None, &["add", &format!("Loop of {id}")]);
+        env.session(id, None, &["add", &format!("Dogear of {id}")]);
         age(env, id, minutes);
     }
 }
@@ -105,17 +105,22 @@ fn a_session_s_file_names_its_workspace() {
 #[test]
 fn a_file_without_a_workspace_gets_one_at_the_next_read() {
     let env = Env::new();
-    save(&env, "a", &json!({ "session": "a", "loops": ["Alpha"] }), 5);
+    save(
+        &env,
+        "a",
+        &json!({ "session": "a", "dogears": ["Alpha"] }),
+        5,
+    );
     assert_eq!(env.session("a", None, &["list"]), "1. Alpha\n");
     assert_eq!(env.session_file("a").unwrap()["workspace"], workspace(&env));
-    // One with no loops still leaves no file.
+    // One with no dogears still leaves no file.
     env.session("b", None, &["list"]);
     env.session("b", None, &["clear"]);
     assert_eq!(env.session_file("b"), None);
 }
 
 #[test]
-fn a_worktree_s_loops_are_its_own() {
+fn a_worktree_s_dogears_are_its_own() {
     let env = Env::new();
     let tree = worktree(&env);
     run_in(&env, "main", None, &env.work(), &["add", "Main's"]);
@@ -133,8 +138,8 @@ fn a_worktree_s_loops_are_its_own() {
 #[test]
 fn adopting_keeps_times_skips_duplicates_mirrors_and_removes_the_file() {
     let env = Env::new();
-    let loops = json!([{ "t": "Pick A or B", "at": 1700 }, { "t": "SHIP IT", "at": 1800 }]);
-    let file = json!({ "session": "a", "workspace": workspace(&env), "loops": loops });
+    let dogears = json!([{ "t": "Pick A or B", "at": 1700 }, { "t": "SHIP IT", "at": 1800 }]);
+    let file = json!({ "session": "a", "workspace": workspace(&env), "dogears": dogears });
     save(&env, "a", &file, 5);
     env.session("b", T, &["add", "Ship it"]);
     assert_eq!(
@@ -142,11 +147,11 @@ fn adopting_keeps_times_skips_duplicates_mirrors_and_removes_the_file() {
         ok("1. Ship it\n2. Pick A or B\n", "")
     );
     let saved = env.session_file("b").unwrap();
-    assert_eq!(saved["loops"][1]["at"], 1700);
+    assert_eq!(saved["dogears"][1]["at"], 1700);
     assert_eq!(env.label_texts("t8k"), ["Ship it", "Pick A or B"]);
     assert_eq!(
         env.mirror("t8k").unwrap(),
-        json!({ "session": "b", "loops": saved["loops"] })
+        json!({ "session": "b", "dogears": saved["dogears"] })
     );
     assert_eq!(env.session_file("a"), None);
 }
@@ -242,7 +247,7 @@ fn what_changed_on_a_crashed_session_s_label_holds() {
 }
 
 #[test]
-fn a_crashed_session_whose_loops_were_all_dismissed_is_no_orphan() {
+fn a_crashed_session_whose_dogears_were_all_dismissed_is_no_orphan() {
     let env = Env::new();
     env.session("a", T, &["add", "Alpha"]);
     env.dismiss_all_but("t8k", &[]);
@@ -252,7 +257,7 @@ fn a_crashed_session_whose_loops_were_all_dismissed_is_no_orphan() {
 #[test]
 fn a_file_without_a_workspace_matches_by_its_terminal() {
     let env = Env::new();
-    let file = |id: &str, terminal: &str| json!({ "session": id, "terminal": terminal, "loops": ["Alpha"] });
+    let file = |id: &str, terminal: &str| json!({ "session": id, "terminal": terminal, "dogears": ["Alpha"] });
     save(&env, "elsewhere", &file("elsewhere", "t9v"), 1);
     assert_eq!(run(&env, "b", None, &["adopt"]), ok("", NONE_LEFT));
     assert_eq!(run(&env, "b", T, &["adopt"]), ok("", NONE_LEFT));
@@ -269,14 +274,14 @@ fn the_newest_is_adopted_and_the_rest_counted() {
     assert_eq!(
         run(&env, "b", T, &["adopt"]),
         ok(
-            "1. Loop of new-1\n",
+            "1. Dogear of new-1\n",
             "dogear: 2 older orphaned sessions remain (run `dogear adopt --list`)\n"
         )
     );
     assert_eq!(
         run(&env, "b", T, &["adopt"]),
         ok(
-            "1. Loop of new-1\n2. Loop of mid-1\n",
+            "1. Dogear of new-1\n2. Dogear of mid-1\n",
             "dogear: 1 older orphaned session remains (run `dogear adopt --list`)\n"
         )
     );
@@ -301,9 +306,9 @@ fn list_shows_each_and_changes_nothing() {
     env.session(long, None, &["add", "Alpha", "Beta"]);
     let listed = [
         header(long, "active now") + "  Alpha\n  Beta\n",
-        header("new-1", "active 5m ago") + "  Loop of new-1\n",
-        header("mid-1", "active 2h ago") + "  Loop of mid-1\n",
-        header("old-1", "active 3d ago") + "  Loop of old-1\n",
+        header("new-1", "active 5m ago") + "  Dogear of new-1\n",
+        header("mid-1", "active 2h ago") + "  Dogear of mid-1\n",
+        header("old-1", "active 3d ago") + "  Dogear of old-1\n",
     ]
     .concat();
     for _ in 0..2 {
@@ -316,10 +321,10 @@ fn list_shows_each_and_changes_nothing() {
 fn one_is_adopted_by_the_start_of_its_id() {
     let env = Env::new();
     three(&env);
-    env.session("mid-2", None, &["add", "Loop of mid-2"]);
+    env.session("mid-2", None, &["add", "Dogear of mid-2"]);
     assert_eq!(
         run(&env, "b", None, &["adopt", "old"]),
-        ok("1. Loop of old-1\n", "")
+        ok("1. Dogear of old-1\n", "")
     );
     assert_eq!(
         run(&env, "b", None, &["adopt", "nope"]),
@@ -338,7 +343,7 @@ fn one_is_adopted_by_the_start_of_its_id() {
         )
     );
     // A whole id is never ambiguous.
-    env.session("mid-22", None, &["add", "Loop of mid-22"]);
+    env.session("mid-22", None, &["add", "Dogear of mid-22"]);
     assert_eq!(run(&env, "b", None, &["adopt", "mid-2"]).0, 0);
     assert_eq!(env.session_file("mid-2"), None);
     assert!(env.session_file("mid-22").is_some());
@@ -349,12 +354,12 @@ fn all_are_adopted_oldest_first() {
     let env = Env::new();
     three(&env);
     // From this terminal, so first to be adopted, but not the oldest.
-    env.session("here", T, &["add", "Loop of here"]);
+    env.session("here", T, &["add", "Dogear of here"]);
     age(&env, "here", 60);
     assert_eq!(
         run(&env, "b", T, &["adopt", "--all"]),
         ok(
-            "1. Loop of old-1\n2. Loop of mid-1\n3. Loop of here\n4. Loop of new-1\n",
+            "1. Dogear of old-1\n2. Dogear of mid-1\n3. Dogear of here\n4. Dogear of new-1\n",
             ""
         )
     );
@@ -367,9 +372,9 @@ fn all_are_adopted_oldest_first() {
 fn dropping_removes_files_and_leaves_the_ledger() {
     let env = Env::new();
     three(&env);
-    env.session("extra", None, &["add", "Loop of extra"]);
+    env.session("extra", None, &["add", "Dogear of extra"]);
     env.session("b", None, &["add", "Mine"]);
-    let dropped = |id: &str, when: &str| format!("Dropped {}  Loop of {id}\n", header(id, when));
+    let dropped = |id: &str, when: &str| format!("Dropped {}  Dogear of {id}\n", header(id, when));
     assert_eq!(
         run(&env, "b", T, &["adopt", "--drop"]),
         ok(&dropped("extra", "active now"), "")
@@ -408,9 +413,9 @@ fn outside_herdr_a_bare_adopt_takes_none_and_says_which_there_are() {
     let files = || ["new-1", "mid-1", "old-1"].map(|id| env.session_file(id));
     let before = files();
     let listed = [
-        header("new-1", "active 5m ago") + "  Loop of new-1\n",
-        header("mid-1", "active 2h ago") + "  Loop of mid-1\n",
-        header("old-1", "active 3d ago") + "  Loop of old-1\n",
+        header("new-1", "active 5m ago") + "  Dogear of new-1\n",
+        header("mid-1", "active 2h ago") + "  Dogear of mid-1\n",
+        header("old-1", "active 3d ago") + "  Dogear of old-1\n",
     ]
     .concat();
     // A session in no terminal, and a person in a shell, to take or drop.
@@ -438,7 +443,7 @@ fn outside_herdr_a_bare_adopt_takes_none_and_says_which_there_are() {
     // To a person, the session that took one looks ended too.
     assert_eq!(
         env.ok(None, &["adopt", "--all"]),
-        "1. Loop of old-1\n2. Loop of mid-1\n3. Loop of new-1\n"
+        "1. Dogear of old-1\n2. Dogear of mid-1\n3. Dogear of new-1\n"
     );
 }
 

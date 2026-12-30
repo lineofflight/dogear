@@ -1,6 +1,6 @@
 //! A session Claude Code moved to the background: a job under its
 //! daemon, which gives it the terminal the daemon was started in, some
-//! other agent's. Its loops show where the process that parked it still
+//! other agent's. Its dogears show where the process that parked it still
 //! shows it, or nowhere.
 //!
 //! The daemon is started by whichever Claude Code first needs it, and
@@ -24,7 +24,7 @@ const O: &str = "0919a1ed-7a3b-4f2c-8d6e-5b4c3a2f1e0d";
 const DAEMON: Option<&str> = Some("t8k");
 
 /// Terminals `t9v` and `t4q` beside the usual ones, and in the daemon's
-/// an agent of its own, `theirs`, with a loop.
+/// an agent of its own, `theirs`, with a dogear.
 fn env() -> Env {
     let env = Env::new();
     let mut state = env.state();
@@ -51,7 +51,7 @@ fn job(env: &Env, args: &[&str]) -> Output {
     job_as(env, J, args)
 }
 
-/// stdout of `job`, which must succeed and say nothing else, each loop
+/// stdout of `job`, which must succeed and say nothing else, each dogear
 /// without its id and age.
 fn job_ok(env: &Env, args: &[&str]) -> String {
     let out = job(env, args);
@@ -84,7 +84,7 @@ fn assert_daemon_s_terminal_untouched(env: &Env) {
 }
 
 #[test]
-fn a_job_s_loops_show_where_its_viewer_runs_not_where_the_daemon_started() {
+fn a_job_s_dogears_show_where_its_viewer_runs_not_where_the_daemon_started() {
     let env = env();
     let process = Process::start();
     park(&env, &process, "t9v");
@@ -106,7 +106,7 @@ fn a_job_nobody_shows_keeps_its_file_alone() {
     assert_eq!(job_ok(&env, &["add", "Pick A or B"]), "1. Pick A or B\n");
     assert_eq!(job_ok(&env, &["list"]), "1. Pick A or B\n");
     let file = env.session_file(J).unwrap();
-    assert_eq!(file["loops"][0]["t"], "Pick A or B");
+    assert_eq!(file["dogears"][0]["t"], "Pick A or B");
     assert!(file.get("terminal").is_none());
     assert_daemon_s_terminal_untouched(&env);
     assert_eq!(env.label("t9v"), None);
@@ -238,10 +238,10 @@ fn an_agent_started_in_a_terminal_of_its_own_from_a_job_s_shell_keeps_it() {
     assert_eq!(env.label("t9v"), None);
 
     // Nor does the job's session, named from there, take on the
-    // original's loops: only the job itself reads them as they are now.
+    // original's dogears: only the job itself reads them as they are now.
     original(&env, Some("t9v"), &["add", "Alpha"]);
     assert_eq!(agent(J, "CLAUDE_CODE_SESSION_ID", &["list"]), "");
-    assert_eq!(env.session_file(O).unwrap()["loops"][0]["t"], "Alpha");
+    assert_eq!(env.session_file(O).unwrap()["dogears"][0]["t"], "Alpha");
 
     // With no record of the job's process nothing tells the agent from
     // the job, so it keeps to its file, and takes no terminal.
@@ -268,7 +268,7 @@ fn a_job_with_no_record_of_its_own_process_keeps_its_file_alone() {
     original(&env, Some("t9v"), &["add", "Alpha"]);
     // It could as well be an agent the job started, in the daemon's
     // terminal or its viewer's: neither is taken, nor the original's
-    // loops.
+    // dogears.
     let out = env
         .command(DAEMON, &env.work())
         .env("CLAUDE_JOB_DIR", env.job_dir(JOB))
@@ -284,7 +284,7 @@ fn a_job_with_no_record_of_its_own_process_keeps_its_file_alone() {
     assert!(env.session_file(J).unwrap().get("terminal").is_none());
     assert_eq!(env.label_texts("t9v"), ["Alpha"]);
     assert_eq!(env.mirror("t9v").unwrap()["session"], O);
-    assert_eq!(env.session_file(O).unwrap()["loops"][0]["t"], "Alpha");
+    assert_eq!(env.session_file(O).unwrap()["dogears"][0]["t"], "Alpha");
     assert_daemon_s_terminal_untouched(&env);
 }
 
@@ -304,7 +304,7 @@ fn original(env: &Env, terminal: Option<&str>, args: &[&str]) -> String {
     env.session(O, terminal, args)
 }
 
-/// The original session with four loops in `t9v`, two of them dismissed
+/// The original session with four dogears in `t9v`, two of them dismissed
 /// there since it last looked, and the process that parked it.
 fn parked(env: &Env) -> Process {
     original(
@@ -319,12 +319,12 @@ fn parked(env: &Env) -> Process {
 }
 
 #[test]
-fn a_job_takes_on_what_the_label_left_of_the_original_s_loops() {
+fn a_job_takes_on_what_the_label_left_of_the_original_s_dogears() {
     let env = env();
     let _viewer = parked(&env);
     // The original's file is behind its label: it has not read it since.
     assert_eq!(
-        env.session_file(O).unwrap()["loops"]
+        env.session_file(O).unwrap()["dogears"]
             .as_array()
             .unwrap()
             .len(),
@@ -336,7 +336,7 @@ fn a_job_takes_on_what_the_label_left_of_the_original_s_loops() {
     assert_eq!(env.mirror("t9v").unwrap()["session"], J);
     let file = env.session_file(J).unwrap();
     assert_eq!(file["adopted"], O);
-    assert_eq!(file["loops"].as_array().unwrap().len(), 2);
+    assert_eq!(file["dogears"].as_array().unwrap().len(), 2);
     // They moved: the original keeps none.
     assert_eq!(env.session_file(O), None);
     assert_daemon_s_terminal_untouched(&env);
@@ -399,7 +399,7 @@ fn a_job_takes_on_the_original_s_file_where_its_terminal_can_t_be_read() {
 }
 
 #[test]
-fn clearing_a_job_s_loops_clears_what_it_had_yet_to_take_on() {
+fn clearing_a_job_s_dogears_clears_what_it_had_yet_to_take_on() {
     let env = env();
     let _viewer = parked(&env);
     assert_eq!(job_ok(&env, &["clear"]), "");
@@ -410,9 +410,9 @@ fn clearing_a_job_s_loops_clears_what_it_had_yet_to_take_on() {
 }
 
 #[test]
-fn a_job_with_loops_already_takes_on_the_original_s_beside_them() {
+fn a_job_with_dogears_already_takes_on_the_original_s_beside_them() {
     let env = env();
-    // A job from before it took anything on, its own loops in its file.
+    // A job from before it took anything on, its own dogears in its file.
     assert_eq!(
         job_ok(&env, &["add", "Mine", "delta"]),
         "1. Mine\n2. delta\n"
@@ -443,7 +443,7 @@ fn what_a_job_took_on_and_closed_is_never_taken_on_again() {
     // With nothing open, its file still says what it took on.
     let file = env.session_file(J).unwrap();
     assert_eq!(file["adopted"], O);
-    assert_eq!(file["loops"], json!([]));
+    assert_eq!(file["dogears"], json!([]));
 
     // The original, resumed elsewhere, is a session of its own again.
     assert_eq!(original(&env, Some("t4q"), &["list"]), "");
@@ -471,7 +471,7 @@ fn the_original_resumed_brings_back_nothing_the_job_closed_or_kept() {
 #[test]
 fn a_job_whose_terminal_was_freed_takes_on_the_original_s_file() {
     let env = env();
-    // `/background` ends the process: its server took the loops off the
+    // `/background` ends the process: its server took the dogears off the
     // terminal, and the job's state names the session it came from.
     original(&env, None, &["add", "Alpha", "Beta"]);
     let state = json!({ "sessionId": J, "resumeSessionId": J, "movedFromSessionId": O });
@@ -486,20 +486,20 @@ fn a_job_whose_terminal_was_freed_takes_on_the_original_s_file() {
 }
 
 #[test]
-fn only_the_job_s_own_session_takes_the_original_s_loops() {
+fn only_the_job_s_own_session_takes_the_original_s_dogears() {
     let env = env();
     let _viewer = parked(&env);
     let run = |session: &str| {
         let out = job_as(&env, session, &["add", session]);
         common::plain(&String::from_utf8(out.stdout).unwrap())
     };
-    // A `claude -p` the job ran from its shell, say, shows its loops
+    // A `claude -p` the job ran from its shell, say, shows its dogears
     // where the job does, and takes none of the original's.
     let inner = "1e55e12a-0000-4000-8000-000000000001";
     assert_eq!(run(inner), format!("1. {inner}\n"));
     assert_eq!(env.label_texts("t9v"), [inner]);
     assert_eq!(
-        env.session_file(O).unwrap()["loops"]
+        env.session_file(O).unwrap()["dogears"]
             .as_array()
             .unwrap()
             .len(),

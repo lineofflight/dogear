@@ -67,8 +67,8 @@ os.waitpid(pid, 0)
 sys.stdout.buffer.write(drawn)
 "#;
 
-/// Two loops of a Claude Code session, and one of a Codex session used
-/// before it, as the loops' own agents record them.
+/// Two dogears of a Claude Code session, and one of a Codex session used
+/// before it, as the dogears' own agents record them.
 fn workspace(terminal: Option<&str>) -> Env {
     let env = Env::new();
     let codex = env
@@ -170,11 +170,11 @@ fn drive(env: &Env, terminal: Option<&str>, args: &[&str], steps: Value, piped: 
 }
 
 fn texts(env: &Env, id: &str) -> Vec<String> {
-    let loops = env.session_file(id).map(|file| file["loops"].clone());
-    let loops: Vec<Value> = loops
-        .and_then(|loops| loops.as_array().cloned())
+    let dogears = env.session_file(id).map(|file| file["dogears"].clone());
+    let dogears: Vec<Value> = dogears
+        .and_then(|dogears| dogears.as_array().cloned())
         .unwrap_or_default();
-    loops
+    dogears
         .iter()
         .map(|entry| entry["t"].as_str().unwrap().to_string())
         .collect()
@@ -234,12 +234,12 @@ fn without_a_terminal_or_a_session_that_is_there_it_says_so() {
     for args in [&["ui", "--session", "nope"][..], &["--session=nope", "ui"]] {
         let out = run(&env, args);
         assert_eq!(out.status.code(), Some(1));
-        assert!(text(&out.stderr).contains("no session with open loops here"));
+        assert!(text(&out.stderr).contains("no session with dogears here"));
     }
 }
 
 #[test]
-fn print_gives_the_loop_picked_alone_to_stdout() {
+fn print_gives_the_dogear_picked_alone_to_stdout() {
     let env = workspace(None);
     let steps = json!([
         ["wait", "quit"],
@@ -293,8 +293,8 @@ fn a_dismissal_reaches_the_session_s_herdr_label_and_undo_brings_both_back() {
     assert_eq!(texts(&env, CC), ["Decide retry limit", "-h é PR"]);
     assert_eq!(env.label_texts("t8k"), ["Decide retry limit", "-h é PR"]);
     let ids = |value: &Value| {
-        let loops = value["loops"].as_array().unwrap().clone();
-        loops.iter().map(|e| e["id"].clone()).collect::<Vec<_>>()
+        let dogears = value["dogears"].as_array().unwrap().clone();
+        dogears.iter().map(|e| e["id"].clone()).collect::<Vec<_>>()
     };
     assert_eq!(ids(&after), ids(&then));
     assert_eq!(env.mirror("t8k"), mirror);
@@ -322,7 +322,7 @@ fn undo_leaves_alone_a_label_that_went_to_another_session() {
 }
 
 #[test]
-fn a_loop_added_or_closed_elsewhere_shows_while_it_is_open() {
+fn a_dogear_added_or_closed_elsewhere_shows_while_it_is_open() {
     let env = workspace(None);
     let bin = env!("CARGO_BIN_EXE_dogear");
     let steps = json!([
@@ -373,7 +373,7 @@ fn enter_copies_and_stays() {
 }
 
 #[test]
-fn a_rex_target_gets_the_loop_with_no_enter_and_a_failure_shows() {
+fn a_rex_target_gets_the_dogear_with_no_enter_and_a_failure_shows() {
     let env = workspace(None);
     mock(&env, "rex", 0);
     let steps = json!([["wait", "paste"], ["send", "j\r"]]);

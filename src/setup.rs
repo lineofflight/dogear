@@ -52,7 +52,7 @@ default_tools_approval_mode = "approve"
 "#;
 
 /// Claude Code's status line, as its `settings.json` has it once set up:
-/// the open loops of the session, which Claude Code names on stdin.
+/// the dogears of the session, which Claude Code names on stdin.
 pub const STATUS_LINE: &str = r#""statusLine": { "type": "command", "command": "dogear status" }"#;
 
 /// What to run in a status line.
@@ -155,7 +155,7 @@ fn run_cli(bin: &Path, args: &[&str]) -> Result<String, String> {
 /// Claude Code: `dogear mcp` registered user-wide, and `dogear status` as
 /// its status line where it has none. `claude mcp add` refuses a name its
 /// user config already has, which leaves that alone. A status line of the
-/// user's own is left as it is, with a line on how to add the loops to
+/// user's own is left as it is, with a line on how to add the dogears to
 /// it.
 fn claude() -> Result<Outcome, String> {
     let Some(bin) = on_path("claude") else {
@@ -176,7 +176,7 @@ fn claude() -> Result<Outcome, String> {
         StatusLine::Ours => false,
         StatusLine::Other => {
             say(&format!(
-                "Claude Code: your status line is left as it is; to show open loops in it, pipe its input to: {STATUS}"
+                "Claude Code: your status line is left as it is; to show dogears in it, pipe its input to: {STATUS}"
             ));
             false
         }

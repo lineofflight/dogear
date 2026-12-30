@@ -1,6 +1,6 @@
 //! `dogear doctor`: what this install is and where it stands, a line
 //! each: the binary and whether a newer release is known, where ledgers
-//! are kept, the terminal and whose loops a command here would read,
+//! are kept, the terminal and whose dogears a command here would read,
 //! where the user sees them, and how each agent and terminal is set up.
 //! It changes nothing, and asks the agents only what `dogear setup` asks
 //! before it adds anything.
@@ -102,7 +102,7 @@ fn terminal() -> String {
     }
 }
 
-/// Whose loops a command run here reads and changes.
+/// Whose dogears a command run here reads and changes.
 fn scope() -> String {
     match (store::session_from_env(), store::terminal_from_env()) {
         (Some(id), _) => {
@@ -116,7 +116,7 @@ fn scope() -> String {
     }
 }
 
-/// Where the user sees their open loops besides an agent's replies.
+/// Where the user sees their dogears besides an agent's replies.
 fn surface() -> String {
     let mut found = Vec::new();
     if store::terminal_from_env().is_some() {

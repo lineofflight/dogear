@@ -1,5 +1,5 @@
 //! What a person at a shell sees and closes: with no agent session's id
-//! in the environment, the loops of every session in the workspace, each
+//! in the environment, the dogears of every session in the workspace, each
 //! under its session, beside the command's own ledger. And `--session`,
 //! which names one of them to work in.
 
@@ -53,23 +53,23 @@ fn age(env: &Env, id: &str, minutes: u64) -> SystemTime {
         .unwrap()
 }
 
-/// The ids of the session `id`'s loops, in order.
+/// The ids of the session `id`'s dogears, in order.
 fn ids(env: &Env, id: &str) -> Vec<String> {
     let file = env.session_file(id).unwrap();
-    let loops = file["loops"].as_array().unwrap();
-    loops
+    let dogears = file["dogears"].as_array().unwrap();
+    dogears
         .iter()
         .map(|entry| entry["id"].as_str().unwrap().to_string())
         .collect()
 }
 
-/// The texts of the session `id`'s loops, none where it keeps no file.
+/// The texts of the session `id`'s dogears, none where it keeps no file.
 fn texts(env: &Env, id: &str) -> Vec<String> {
     let Some(file) = env.session_file(id) else {
         return Vec::new();
     };
-    let loops = file["loops"].as_array().unwrap();
-    loops
+    let dogears = file["dogears"].as_array().unwrap();
+    dogears
         .iter()
         .map(|entry| entry["t"].as_str().unwrap().to_string())
         .collect()
@@ -80,7 +80,7 @@ fn header(agent: &str, id: &str, when: &str, resume: &str) -> String {
     format!("{agent} {short} · {when} · {resume} {id}\n")
 }
 
-/// A person's own loop, a Claude Code session's two and a Codex
+/// A person's own dogear, a Claude Code session's two and a Codex
 /// session's one, the Codex session the longer unused.
 fn workspace() -> Env {
     let env = Env::new();
@@ -93,7 +93,7 @@ fn workspace() -> Env {
 }
 
 #[test]
-fn a_person_sees_every_session_s_loops_under_its_session_the_last_used_first() {
+fn a_person_sees_every_session_s_dogears_under_its_session_the_last_used_first() {
     let env = workspace();
     let (cc, cx) = (ids(&env, CC), ids(&env, CX));
     let used = age(&env, CC, 18);
@@ -132,7 +132,7 @@ fn a_person_sees_every_session_s_loops_under_its_session_the_last_used_first() {
 }
 
 #[test]
-fn json_names_each_loop_s_session_agent_and_how_to_resume_it() {
+fn json_names_each_dogear_s_session_agent_and_how_to_resume_it() {
     let env = workspace();
     let listed: Value = serde_json::from_str(&env.ok(None, &["list", "--json"])).unwrap();
     let (cc, cx) = (ids(&env, CC), ids(&env, CX));
@@ -156,16 +156,16 @@ fn json_names_each_loop_s_session_agent_and_how_to_resume_it() {
             },
         ])
     );
-    // A session's own shell prints its loops alone, as they are kept.
+    // A session's own shell prints its dogears alone, as they are kept.
     let own: Value = serde_json::from_str(&env.session(CC, None, &["list", "--json"])).unwrap();
-    assert_eq!(own, env.session_file(CC).unwrap()["loops"]);
+    assert_eq!(own, env.session_file(CC).unwrap()["dogears"]);
 }
 
 #[test]
 fn a_session_of_no_known_agent_is_listed_without_a_way_to_resume_it() {
     let env = Env::new();
     let work = env.work().canonicalize().unwrap();
-    let file = json!({ "session": "old-1", "workspace": work, "loops": ["Alpha"] });
+    let file = json!({ "session": "old-1", "workspace": work, "dogears": ["Alpha"] });
     let path = env.session_path("old-1");
     fs::create_dir_all(path.parent().unwrap()).unwrap();
     fs::write(&path, file.to_string()).unwrap();
@@ -202,14 +202,14 @@ fn a_session_of_no_known_agent_is_listed_without_a_way_to_resume_it() {
 fn nothing_a_file_or_label_holds_steers_the_terminal_it_is_printed_to() {
     let env = Env::new();
     let work = env.work().canonicalize().unwrap();
-    // A file anyone might have written, its names and loops with escape
+    // A file anyone might have written, its names and dogears with escape
     // sequences in them, and a label the same.
     for id in ["bad-1", "bad-2"] {
         let file = json!({
             "session": id,
             "agent": "\u{1b}[31mcodex\u{7}",
             "workspace": work,
-            "loops": [{ "t": "\u{1b}[2JClear \u{9b}31mscreen\u{1b}]0;title\u{7}" }],
+            "dogears": [{ "t": "\u{1b}[2JClear \u{9b}31mscreen\u{1b}]0;title\u{7}" }],
         });
         let path = env.session_path(id);
         fs::create_dir_all(path.parent().unwrap()).unwrap();
@@ -245,7 +245,7 @@ fn nothing_a_file_or_label_holds_steers_the_terminal_it_is_printed_to() {
     let added = env.session("fresh-1", None, &["add", "\u{1b}[31mMine\u{7}"]);
     assert_eq!(added, "1. [31mMine\n");
     assert_eq!(
-        env.session_file("fresh-1").unwrap()["loops"][0]["t"],
+        env.session_file("fresh-1").unwrap()["dogears"][0]["t"],
         "[31mMine"
     );
 }
@@ -267,9 +267,9 @@ fn inside_herdr_a_person_sees_the_tab_s_label_beside_the_sessions() {
 }
 
 #[test]
-fn a_tab_that_shows_a_session_s_loops_lists_them_once() {
+fn a_tab_that_shows_a_session_s_dogears_lists_them_once() {
     let env = Env::new();
-    // A session that crashed here: its loops are still on the label.
+    // A session that crashed here: its dogears are still on the label.
     env.session(CC, T, &["add", "Alpha", "Beta"]);
     let session = format!(
         "{}  Alpha\n  Beta\n",
@@ -287,7 +287,7 @@ fn a_tab_that_shows_a_session_s_loops_lists_them_once() {
 }
 
 #[test]
-fn done_closes_a_loop_in_the_session_that_has_it() {
+fn done_closes_a_dogear_in_the_session_that_has_it() {
     let env = workspace();
     let cc = ids(&env, CC);
     // By its id, and by text found in it alone, each in its own session.
@@ -306,7 +306,7 @@ fn done_closes_a_loop_in_the_session_that_has_it() {
     // A number counts in the person's own ledger, never a session's.
     let out = env.run(None, &["done", "2", "1"]);
     assert_eq!(out.status.code(), Some(0));
-    assert_eq!(stderr(&out), "dogear: no open loop matches \"2\"\n");
+    assert_eq!(stderr(&out), "dogear: no dogear matches \"2\"\n");
     assert!(env.ledgers().is_empty());
     assert_eq!(texts(&env, CC), ["Review PR draft"]);
     // What was there keeps the session's agent, workspace and pane.
@@ -322,7 +322,7 @@ fn done_updates_the_tab_of_a_session_still_shown() {
     assert_eq!(env.label_texts("rig/t3"), ["Beta"]);
     let mirror = env.mirror("rig/t3").unwrap();
     assert_eq!(mirror["session"], CC);
-    assert_eq!(mirror["loops"], env.session_file(CC).unwrap()["loops"]);
+    assert_eq!(mirror["dogears"], env.session_file(CC).unwrap()["dogears"]);
     assert_eq!(env.ok(T, &["done", "beta"]), "");
     assert_eq!(env.label("rig/t3"), None);
     assert_eq!(env.mirror("rig/t3"), None);
@@ -337,7 +337,7 @@ fn done_closes_nothing_that_several_sessions_have() {
     age(&env, CX, 2 * 24 * 60);
     let (cc, cx) = (ids(&env, CC), ids(&env, CX));
     let before = [env.session_file(CC), env.session_file(CX)];
-    // Text found in two sessions' loops, and an id two loops share: the
+    // Text found in two sessions' dogears, and an id two dogears share: the
     // person's own and Codex's have the same text, so the same id.
     let own: Value = serde_json::from_str(&env.ok(None, &["list", "--json"])).unwrap();
     let shared = own[0]["id"].as_str().unwrap();
@@ -347,11 +347,11 @@ fn done_closes_nothing_that_several_sessions_have() {
     assert_eq!(
         stderr(&out),
         format!(
-            "dogear: no open loop matches \"nowhere\"\n\
-             dogear: \"review\" matches 2 open loops, so none was closed; say which by its id:\n  \
+            "dogear: no dogear matches \"nowhere\"\n\
+             dogear: \"review\" matches 2 dogears, so none was closed; say which by its id:\n  \
              [{}] Review PR draft (now), in claude-code 3f2a9c1b\n  \
              [{}] Review PR copy (now), in codex 0199aaaa\n\
-             dogear: {shared:?} matches 2 open loops, so none was closed; say which by its id:\n  \
+             dogear: {shared:?} matches 2 dogears, so none was closed; say which by its id:\n  \
              [{shared}] Pick a name (now)\n  \
              [{shared}] Pick a name (now), in codex 0199aaaa\n",
             cc[1], cx[1]
@@ -378,7 +378,7 @@ fn a_session_s_own_shell_closes_only_its_own() {
     assert_eq!(out.status.code(), Some(0));
     assert_eq!(
         stderr(&out),
-        "dogear: no open loop matches \"rename\"\ndogear: no open loop matches \"pick\"\n"
+        "dogear: no dogear matches \"rename\"\ndogear: no dogear matches \"pick\"\n"
     );
     assert_eq!(texts(&env, CX), ["Rename the CLI"]);
     assert_eq!(env.ledgers().len(), 1);
@@ -445,7 +445,7 @@ fn a_session_named_must_be_one_and_only_one() {
     };
     assert_eq!(
         failed(&["--session", "nope", "list"]),
-        "dogear: no session with open loops here starts with \"nope\"\n"
+        "dogear: no session with dogears here starts with \"nope\"\n"
     );
     assert_eq!(
         failed(&["--session", "0199", "add", "Whose?"]),

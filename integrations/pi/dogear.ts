@@ -7,7 +7,7 @@ import { execFile } from "node:child_process";
 // Registers `dogear mcp` with the session's id, which Pi gives its shell
 // commands but not its MCP servers, so each session keeps its own ledger.
 // Pi shows its model a server's tools but not its instructions, so those
-// go into the system prompt, and the count of open loops into the footer.
+// go into the system prompt, and the count of dogears into the footer.
 export default function (pi) {
   // The server's instructions for this session, once asked for.
   let instructions = Promise.resolve("");

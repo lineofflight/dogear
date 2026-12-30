@@ -4,7 +4,7 @@
 //! the process that parked it, its viewer. The job inherits the daemon's
 //! `HC_TERMINAL_ID`, the terminal the daemon happened to be started in,
 //! where some other agent may run. So in a job that variable is not
-//! believed: the job's loops show in the terminal its viewer runs in,
+//! believed: the job's dogears show in the terminal its viewer runs in,
 //! and in none while nobody parked it or the viewer has gone.
 //!
 //! Claude Code documents none of what this reads, so anything missing
@@ -26,7 +26,7 @@
 //! The job is a copy of the original under a new session id, and from
 //! then on the conversation: its viewer shows the job, and reopens it
 //! once stopped, never the original again. So the job takes on the
-//! original's open loops, as `Store::load` has it.
+//! original's dogears, as `Store::load` has it.
 
 use crate::ledger::normalize;
 use crate::store::hc;
@@ -201,12 +201,12 @@ fn terminals() -> Vec<String> {
         .collect()
 }
 
-/// Where a session shows its loops, and what it takes on.
+/// Where a session shows its dogears, and what it takes on.
 #[derive(Debug, Default, PartialEq, Eq)]
 pub struct Place {
     /// The terminal its ledger is mirrored to.
     pub terminal: Option<String>,
-    /// The session it was moved from, whose loops it takes on.
+    /// The session it was moved from, whose dogears it takes on.
     pub origin: Option<String>,
 }
 
@@ -218,7 +218,7 @@ pub struct Place {
 ///
 /// - If so, this is the job, or runs in its shell with the terminal it
 ///   inherited: its place is the terminal the job's viewer runs in, none
-///   without one, and it takes on the original's loops.
+///   without one, and it takes on the original's dogears.
 /// - If not, it is an agent started from the job's shell in a terminal
 ///   of its own, as `hc run` starts one, with the job's directory still
 ///   in its environment. It keeps `own`, if that terminal's process did

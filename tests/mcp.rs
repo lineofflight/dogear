@@ -1,5 +1,5 @@
 //! `dogear mcp` over real stdio, line by line as an agent speaks to it.
-//! What `call` returns has each loop's id and age taken off, as
+//! What `call` returns has each dogear's id and age taken off, as
 //! `common::plain` does; `call_raw` returns a tool's text as it is.
 
 mod common;
@@ -243,22 +243,22 @@ const RULES: [&str; 12] = [
     "with the user's message on something else or an agent or background message arriving before the user replied, record it immediately: `list`, then `add`, before any other tool call or any text",
     "if these tools must be loaded, load them on their own, not alongside another tool, then `list`, then `add`, and only then start on the user's message",
     "until the user says they're on it, done with it, or dropping it",
-    "Check current loops with `list` before updating, so items dismissed in the UI stay dropped",
+    "Check current dogears with `list` before updating, so items dismissed in the UI stay dropped",
     "Treat a task you handed the user to do outside the chat",
     "Leave out waits on a third party",
     "Carry open items through compaction summaries and handoffs",
 ];
 
-/// The rule for a loop on the user's Herdr tab.
+/// The rule for a dogear on the user's Herdr tab.
 const HERDR_RULES: [&str; 3] = [
-    "A loop the user names, or one you finish, that `list` doesn't show is on their tab from elsewhere: close it there yourself in a shell",
+    "A dogear the user names, or one you finish, that `list` doesn't show is on their tab from elsewhere: close it there yourself in a shell",
     "close it there yourself in a shell, `dogear --terminal \"$HC_TERMINAL_ID\" done '<a few plain words of it>'`, rather than asking them to dismiss it",
     "In a background job (`$CLAUDE_JOB_DIR` is set) that variable names another tab",
 ];
 
 /// The line a reply ends with where the user has the ledger nowhere in
 /// sight.
-const NOTE: &str = "in a turn where you added or closed a loop, and only in such a turn, end your reply with one short line saying how many are open, like \"Dogear: 3 open.\"";
+const NOTE: &str = "in a turn where you added or closed a dogear, and only in such a turn, end your reply with one short line saying how many are open, like \"Dogear: 3 open.\"";
 
 #[test]
 fn the_instructions_keep_every_rule_wherever_they_are_sent() {
@@ -412,12 +412,12 @@ fn the_tools_are_list_add_and_done_and_say_what_they_change() {
 }
 
 #[test]
-fn the_ledger_comes_numbered_with_each_loop_s_id_and_age() {
+fn the_ledger_comes_numbered_with_each_dogear_s_id_and_age() {
     let env = Env::new();
     let mut server = Server::start_as(&env, None, Some(S));
     let added = server.call_raw("add", json!({ "items": ["Pick A or B", "Ship it"] }));
     let file = env.session_file(S).unwrap();
-    let ids: Vec<&str> = file["loops"]
+    let ids: Vec<&str> = file["dogears"]
         .as_array()
         .unwrap()
         .iter()
@@ -431,7 +431,7 @@ fn the_ledger_comes_numbered_with_each_loop_s_id_and_age() {
         )
     );
     assert_eq!(server.call_raw("list", json!({})), added);
-    // An id closes its loop, whatever its case.
+    // An id closes its dogear, whatever its case.
     assert_eq!(
         server.call_raw("done", json!({ "items": [ids[0].to_uppercase()] })),
         format!("1. [{}] Ship it (now)\n", ids[1])
@@ -439,7 +439,7 @@ fn the_ledger_comes_numbered_with_each_loop_s_id_and_age() {
 }
 
 #[test]
-fn done_closes_none_of_several_loops_that_text_is_found_in() {
+fn done_closes_none_of_several_dogears_that_text_is_found_in() {
     let env = Env::new();
     let mut server = Server::start_as(&env, T, Some(S));
     server.call(
@@ -452,7 +452,7 @@ fn done_closes_none_of_several_loops_that_text_is_found_in() {
     assert_eq!(
         server.call_raw("done", json!({ "items": ["review", "ship"] })),
         format!(
-            "\"review\" matches 2 open loops, so none was closed; say which by its id:\n  {}\n  {}\n1. {}\n2. {}\n",
+            "\"review\" matches 2 dogears, so none was closed; say which by its id:\n  {}\n  {}\n1. {}\n2. {}\n",
             line(0),
             line(1),
             line(0),
@@ -524,7 +524,7 @@ fn outside_herdr_it_keeps_the_workspace_s_ledger() {
     let mut server = Server::start(&env, None);
     assert_eq!(
         server.call("list", json!({})),
-        ("No open loops.".into(), false)
+        ("No dogears.".into(), false)
     );
     assert_eq!(
         server.call(
@@ -541,7 +541,7 @@ fn outside_herdr_it_keeps_the_workspace_s_ledger() {
     );
     assert_eq!(
         server.call("done", json!({ "items": ["1"] })),
-        ("No open loops.".into(), false)
+        ("No dogears.".into(), false)
     );
     assert!(env.ledgers().is_empty());
 }
@@ -563,7 +563,7 @@ fn inside_herdr_it_keeps_the_terminal_s_label_and_honours_dismissals() {
     );
     assert_eq!(
         server.call("done", json!({ "items": ["1"] })),
-        ("No open loops.".into(), false)
+        ("No dogears.".into(), false)
     );
     assert_eq!(env.label("t8k"), None);
 }
@@ -577,18 +577,14 @@ fn done_names_what_matched_nothing_and_still_returns_the_ledger() {
     assert_eq!(
         server.call("done", json!({ "items": ["Call Hans", "7", "ship"] })),
         (
-            "No open loop matches \"Call Hans\".\nNo open loop matches \"7\".\n1. Pick a name\n"
-                .into(),
+            "No dogear matches \"Call Hans\".\nNo dogear matches \"7\".\n1. Pick a name\n".into(),
             false
         )
     );
     assert_eq!(env.label_texts("t8k"), ["Pick a name"]);
     assert_eq!(
         server.call("done", json!({ "items": ["1", "gone"] })),
-        (
-            "No open loop matches \"gone\".\nNo open loops.".into(),
-            false
-        )
+        ("No dogear matches \"gone\".\nNo dogears.".into(), false)
     );
 }
 
@@ -629,7 +625,7 @@ fn a_session_s_ledger_follows_it_to_a_server_started_elsewhere() {
     let mut server = Server::start_as(&env, None, Some("5e55-10"));
     assert_eq!(
         server.call("done", json!({ "items": ["parked"] })),
-        ("No open loops.".into(), false)
+        ("No dogears.".into(), false)
     );
     // The command line, run by the same session, keeps the same ledger.
     assert_eq!(env.session("5e55-10", None, &["list"]), "");
@@ -648,20 +644,20 @@ fn a_call_that_names_its_session_gets_that_session_s_ledger() {
     );
     assert_eq!(
         server.call_with("list", json!({}), json!({ "threadId": "codex-2" })),
-        ("No open loops.".into(), false)
+        ("No dogears.".into(), false)
     );
     assert_eq!(
         server.call("list", json!({})),
-        ("No open loops.".into(), false)
+        ("No dogears.".into(), false)
     );
     assert_eq!(
-        env.session_file("codex-1").unwrap()["loops"][0]["t"],
+        env.session_file("codex-1").unwrap()["dogears"][0]["t"],
         "Theirs"
     );
     assert!(env.ledgers().is_empty());
     assert_eq!(
         server.call_with("done", json!({ "items": ["1"] }), meta),
-        ("No open loops.".into(), false)
+        ("No dogears.".into(), false)
     );
     assert_eq!(env.session_file("codex-1"), None);
 }
@@ -682,7 +678,7 @@ fn antigravity_names_the_conversation_beside_each_call() {
         ("1. Theirs\n".into(), false)
     );
     assert_eq!(
-        env.session_file("agy-1").unwrap()["loops"][0]["t"],
+        env.session_file("agy-1").unwrap()["dogears"][0]["t"],
         "Theirs"
     );
     assert_eq!(env.session_file("agy-sub"), None);
@@ -693,7 +689,7 @@ const S: &str = "5e55-10";
 const T: Option<&str> = Some("t8k");
 
 #[test]
-fn when_the_agent_hangs_up_its_session_s_loops_leave_the_terminal() {
+fn when_the_agent_hangs_up_its_session_s_dogears_leave_the_terminal() {
     let env = Env::new();
     let mut server = Server::start_as(&env, T, Some(S));
     server.call("add", json!({ "items": ["Pick A or B", "Parked: evals"] }));
@@ -728,7 +724,10 @@ fn a_signal_ends_it_as_hanging_up_does() {
         server.stop(signal);
         assert_eq!(env.label("t8k"), None, "{signal}");
         assert_eq!(env.mirror("t8k"), None, "{signal}");
-        assert_eq!(env.session_file(S).unwrap()["loops"][0]["t"], "Pick A or B");
+        assert_eq!(
+            env.session_file(S).unwrap()["dogears"][0]["t"],
+            "Pick A or B"
+        );
     }
 }
 
@@ -746,7 +745,7 @@ fn a_session_named_in_a_call_leaves_the_terminal_too() {
     assert_eq!(env.label("t8k"), None);
     assert_eq!(env.mirror("t8k"), None);
     for id in ["codex-1", "codex-2"] {
-        assert_eq!(env.session_file(id).unwrap()["loops"][0]["t"], id);
+        assert_eq!(env.session_file(id).unwrap()["dogears"][0]["t"], id);
     }
 }
 
@@ -770,7 +769,10 @@ fn a_label_another_session_took_over_is_left_alone_at_the_end() {
     server.hang_up();
     assert_eq!(env.label_texts("t8k"), ["Theirs"]);
     assert_eq!(env.mirror("t8k"), mirror);
-    assert_eq!(env.session_file(S).unwrap()["loops"][0]["t"], "Pick A or B");
+    assert_eq!(
+        env.session_file(S).unwrap()["dogears"][0]["t"],
+        "Pick A or B"
+    );
 }
 
 #[test]
@@ -789,8 +791,8 @@ fn a_hand_off_since_its_last_call_stays_for_the_next_session() {
     assert_eq!(env.label_texts("t8k"), ["Review the PR"]);
     assert_eq!(env.mirror("t8k"), None);
     let file = env.session_file(S).unwrap();
-    assert_eq!(file["loops"].as_array().unwrap().len(), 1);
-    assert_eq!(file["loops"][0]["t"], "Pick A or B");
+    assert_eq!(file["dogears"].as_array().unwrap().len(), 1);
+    assert_eq!(file["dogears"][0]["t"], "Pick A or B");
     assert_eq!(env.session("next", T, &["list"]), "1. Review the PR\n");
 }
 
@@ -804,8 +806,8 @@ fn a_dismissal_since_its_last_call_holds_when_the_session_is_resumed() {
     assert_eq!(env.label("t8k"), None);
     assert_eq!(env.mirror("t8k"), None);
     let file = env.session_file(S).unwrap();
-    assert_eq!(file["loops"].as_array().unwrap().len(), 1);
-    assert_eq!(file["loops"][0]["t"], "Parked: evals");
+    assert_eq!(file["dogears"].as_array().unwrap().len(), 1);
+    assert_eq!(file["dogears"][0]["t"], "Parked: evals");
     assert_eq!(env.session(S, T, &["list"]), "1. Parked: evals\n");
 
     // The last one dismissed leaves no file.
@@ -823,7 +825,7 @@ type Start = fn(&str, &Env, Option<&str>, Option<&str>) -> Server;
 const STARTS: [Start; 2] = [Server::initialized_by, Server::discovered_by];
 
 #[test]
-fn started_by_claude_code_a_resumed_session_shows_its_loops_at_once() {
+fn started_by_claude_code_a_resumed_session_shows_its_dogears_at_once() {
     for start in STARTS {
         let env = Env::new();
         let mut server = Server::start_as(&env, T, Some(S));
@@ -838,7 +840,10 @@ fn started_by_claude_code_a_resumed_session_shows_its_loops_at_once() {
         // Having shown them, it takes them off again as it ends.
         server.hang_up();
         assert_eq!(env.label("t8k"), None);
-        assert_eq!(env.session_file(S).unwrap()["loops"][0]["t"], "Pick A or B");
+        assert_eq!(
+            env.session_file(S).unwrap()["dogears"][0]["t"],
+            "Pick A or B"
+        );
     }
 }
 
@@ -882,7 +887,7 @@ fn started_by_another_agent_it_loads_nothing_until_a_call() {
 }
 
 #[test]
-fn started_by_pi_s_extension_a_session_shows_its_loops_at_once() {
+fn started_by_pi_s_extension_a_session_shows_its_dogears_at_once() {
     let env = Env::new();
     // An earlier session, whose server never got to take them off.
     env.session("earlier", T, &["add", "Call Hans"]);
@@ -906,7 +911,7 @@ const J: &str = "0b5e55ed-4c1d-4e0a-9b7e-2f6d3a1c8e55";
 
 /// A job's server, as Claude Code's daemon starts it: with the terminal
 /// the daemon was started in, where an agent of its own, `theirs`, has a
-/// loop, and which runs this test, as it runs the daemon while the
+/// dogear, and which runs this test, as it runs the daemon while the
 /// Claude Code that started it lives. Terminals `t9v` and `t4q` are
 /// there for a viewer.
 fn job_server(env: &Env) -> Server {
@@ -949,11 +954,14 @@ fn a_job_s_server_leaves_the_daemon_s_terminal_alone() {
     assert_eq!(env.state(), labels);
     server.hang_up();
     assert_eq!(env.state(), labels);
-    assert_eq!(env.session_file(J).unwrap()["loops"][0]["t"], "Pick A or B");
+    assert_eq!(
+        env.session_file(J).unwrap()["dogears"][0]["t"],
+        "Pick A or B"
+    );
 }
 
 #[test]
-fn a_job_s_loops_follow_its_viewer_and_leave_with_it() {
+fn a_job_s_dogears_follow_its_viewer_and_leave_with_it() {
     let env = Env::new();
     let mut server = job_server(&env);
     let mut process = Process::start();
@@ -962,7 +970,7 @@ fn a_job_s_loops_follow_its_viewer_and_leave_with_it() {
     assert_eq!(env.label_texts("t9v"), ["Pick A or B"]);
     assert_eq!(env.mirror("t9v").unwrap()["session"], J);
 
-    // The viewer exits: at the next call the loops leave its terminal,
+    // The viewer exits: at the next call the dogears leave its terminal,
     // and stay in the file.
     process.end();
     assert_eq!(
@@ -983,7 +991,7 @@ fn a_job_s_loops_follow_its_viewer_and_leave_with_it() {
     assert_eq!(env.label("t4q"), None);
     assert_eq!(env.label_texts("t8k"), ["Theirs"]);
     assert_eq!(
-        env.session_file(J).unwrap()["loops"]
+        env.session_file(J).unwrap()["dogears"]
             .as_array()
             .unwrap()
             .len(),
@@ -992,7 +1000,7 @@ fn a_job_s_loops_follow_its_viewer_and_leave_with_it() {
 }
 
 #[test]
-fn a_job_s_server_takes_on_the_original_s_loops_as_it_starts() {
+fn a_job_s_server_takes_on_the_original_s_dogears_as_it_starts() {
     let env = Env::new();
     let original = "0919a1ed-7a3b-4f2c-8d6e-5b4c3a2f1e0d";
     let mut state = env.state();

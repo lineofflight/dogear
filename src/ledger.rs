@@ -9,7 +9,7 @@ use serde_json::Value;
 use std::collections::HashSet;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-/// One open loop: its id, its text, on one line, and when it was added,
+/// One dogear: its id, its text, on one line, and when it was added,
 /// in Unix seconds, where known.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Entry {
@@ -29,7 +29,7 @@ pub fn now() -> u64 {
 }
 
 /// `text` on one line, every run of whitespace one space, and with no
-/// control characters: a loop is printed to a terminal, and anyone may
+/// control characters: a dogear is printed to a terminal, and anyone may
 /// have written it (an agent's call, `--terminal <id> add`, a label), an
 /// escape sequence included.
 pub fn normalize(text: &str) -> String {
@@ -266,7 +266,7 @@ pub fn done(entries: &[Entry], tokens: &[String]) -> Done {
 /// each, and closed none.
 pub fn ambiguity(token: &str, matched: &[String]) -> String {
     let mut text = format!(
-        "{token:?} matches {} open loops, so none was closed; say which by its id:\n",
+        "{token:?} matches {} dogears, so none was closed; say which by its id:\n",
         matched.len()
     );
     for line in matched {
@@ -416,7 +416,7 @@ mod tests {
         assert_ne!(first, next);
         // Every text gets one, the hash all digits included.
         for n in 0..2000 {
-            assert!(is_id(&id_for(&format!("loop {n}"), &HashSet::new())));
+            assert!(is_id(&id_for(&format!("dogear {n}"), &HashSet::new())));
         }
     }
 
@@ -486,7 +486,7 @@ mod tests {
         assert_eq!(
             ambiguity(token, &[line(&matched[0], 0), line(&matched[1], 0)]),
             format!(
-                "\"alph\" matches 2 open loops, so none was closed; say which by its id:\n  [{}] Alpha\n  [{}] alphabet soup\n",
+                "\"alph\" matches 2 dogears, so none was closed; say which by its id:\n  [{}] Alpha\n  [{}] alphabet soup\n",
                 matched[0].id, matched[1].id
             )
         );

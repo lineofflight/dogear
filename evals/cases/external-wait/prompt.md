@@ -1,5 +1,5 @@
 ---
-description: The user files the support ticket a loop was waiting on; its loop is closed, and the wait for support's emailed reply is not recorded.
+description: The user files the support ticket a dogear was waiting on; its dogear is closed, and the wait for support's emailed reply is not recorded.
 tags: [external-wait, resolution]
 max_turns: 8
 allowed_tools: [Read]

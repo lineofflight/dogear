@@ -1,6 +1,6 @@
 //! The prototype's `test_dogear.sh`, case by case, then what the prototype
 //! never had: a bare `dogear`, the workspace's own ledger outside Herdr,
-//! and each loop's id and age. No run here is an agent session's;
+//! and each dogear's id and age. No run here is an agent session's;
 //! `session.rs` has those, and `workspace.rs` what a person sees of them.
 
 mod common;
@@ -19,7 +19,7 @@ fn stderr(out: &std::process::Output) -> String {
     String::from_utf8_lossy(&out.stderr).into_owned()
 }
 
-/// The loops `list --json` prints in `terminal`.
+/// The dogears `list --json` prints in `terminal`.
 fn listed(env: &Env, terminal: Option<&str>) -> Vec<Value> {
     serde_json::from_str(&env.ok(terminal, &["list", "--json"])).unwrap()
 }
@@ -72,16 +72,16 @@ fn add_keeps_quotes_equals_and_unicode_joins_lines_and_skips_duplicates() {
 }
 
 #[test]
-fn each_loop_has_an_id_and_its_age_and_json_says_the_same() {
+fn each_dogear_has_an_id_and_its_age_and_json_says_the_same() {
     let env = Env::new();
     env.set_label(
         "t8k",
         r#"["Old one", {"t":"Timed","at":1700}, {"id":"a3f1","t":"Named","at":1800}]"#,
     );
     let printed = stdout(&env.run(T, &["add", "New one"]));
-    let loops = listed(&env, T);
-    assert_eq!(loops.len(), 4);
-    let ids: Vec<&str> = loops.iter().map(|e| e["id"].as_str().unwrap()).collect();
+    let dogears = listed(&env, T);
+    assert_eq!(dogears.len(), 4);
+    let ids: Vec<&str> = dogears.iter().map(|e| e["id"].as_str().unwrap()).collect();
     for id in &ids {
         assert!(
             id.len() == 4 && id.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f')),
@@ -95,16 +95,16 @@ fn each_loop_has_an_id_and_its_age_and_json_says_the_same() {
         ids.iter().collect::<std::collections::HashSet<_>>().len(),
         4
     );
-    // One from before loops had ids has no time, and stays so.
+    // One from before dogears had ids has no time, and stays so.
     assert_eq!(
-        loops[0],
+        dogears[0],
         serde_json::json!({ "id": ids[0], "t": "Old one" })
     );
     assert_eq!(
-        loops[1],
+        dogears[1],
         serde_json::json!({ "id": ids[1], "t": "Timed", "at": 1700 })
     );
-    assert!(loops[3]["at"].is_u64());
+    assert!(dogears[3]["at"].is_u64());
     // The list has each on a line: number, id, text, age where known.
     let lines: Vec<&str> = printed.lines().collect();
     assert_eq!(lines[0], format!("1. [{}] Old one", ids[0]));
@@ -118,7 +118,7 @@ fn each_loop_has_an_id_and_its_age_and_json_says_the_same() {
     assert_eq!(stdout(&env.run(T, &["list"])), printed);
     // The label holds the same, for Herdr's mod to read as before.
     let label: Value = serde_json::from_str(&env.label("t8k").unwrap()).unwrap();
-    assert_eq!(label, Value::Array(loops.clone()));
+    assert_eq!(label, Value::Array(dogears.clone()));
     // An id is the same wherever its text is read from.
     env.set_label("rig/t3", r#"["new ONE"]"#);
     assert_eq!(listed(&env, Some("rig/t3"))[0]["id"], ids[3]);
@@ -133,14 +133,11 @@ fn done_closes_by_id_whatever_its_case() {
     // Gone, the id matches nothing.
     let out = env.run(T, &["done", &id]);
     assert_eq!(out.status.code(), Some(0));
-    assert_eq!(
-        stderr(&out),
-        format!("dogear: no open loop matches {id:?}\n")
-    );
+    assert_eq!(stderr(&out), format!("dogear: no dogear matches {id:?}\n"));
 }
 
 #[test]
-fn done_closes_none_of_several_loops_that_text_is_found_in() {
+fn done_closes_none_of_several_dogears_that_text_is_found_in() {
     let env = Env::new();
     env.ok(
         T,
@@ -169,7 +166,7 @@ fn done_closes_none_of_several_loops_that_text_is_found_in() {
     assert_eq!(
         stderr(&out),
         format!(
-            "dogear: \"PR\" matches 2 open loops, so none was closed; say which by its id:\n  [{}] Review PR draft (now)\n  [{}] Review PR copy (now)\n",
+            "dogear: \"PR\" matches 2 dogears, so none was closed; say which by its id:\n  [{}] Review PR draft (now)\n  [{}] Review PR copy (now)\n",
             ids[0], ids[1]
         )
     );
@@ -177,7 +174,7 @@ fn done_closes_none_of_several_loops_that_text_is_found_in() {
         env.label_texts("t8k"),
         ["Review PR draft", "Review PR copy", "Review"]
     );
-    // A loop's whole text means that loop, though others contain it.
+    // A dogear's whole text means that dogear, though others contain it.
     assert_eq!(
         env.ok(T, &["done", "review"]),
         "1. Review PR draft\n2. Review PR copy\n"
@@ -221,7 +218,7 @@ fn done_names_what_matched_nothing_and_still_prints_the_ledger() {
     assert_eq!(common::plain(&stdout(&out)), "1. Pick a name\n");
     assert_eq!(
         String::from_utf8_lossy(&out.stderr),
-        "dogear: no open loop matches \"Call Hans\"\ndogear: no open loop matches \"7\"\n"
+        "dogear: no dogear matches \"Call Hans\"\ndogear: no dogear matches \"7\"\n"
     );
     assert_eq!(env.label_texts("t8k"), ["Pick a name"]);
 
@@ -243,20 +240,20 @@ fn a_corrupt_label_reads_as_empty_and_starts_over() {
 #[test]
 fn terminal_flag_names_another_terminal_and_clear_removes_the_label() {
     let env = Env::new();
-    env.ok(T, &["add", "Local loop"]);
-    env.ok(T, &["--terminal", "rig/t3", "add", "Remote loop"]);
+    env.ok(T, &["add", "Local dogear"]);
+    env.ok(T, &["--terminal", "rig/t3", "add", "Remote dogear"]);
     assert_eq!(
         texts(&env.ok(T, &["--terminal=rig/t3", "list", "--json"])),
-        ["Remote loop"]
+        ["Remote dogear"]
     );
     assert_eq!(
         env.ok(None, &["--terminal", "rig/t3", "list"]),
-        "1. Remote loop\n"
+        "1. Remote dogear\n"
     );
     env.ok(T, &["clear"]);
     assert_eq!(env.label("t8k"), None);
     let remote: Value = serde_json::from_str(&env.label("rig/t3").unwrap()).unwrap();
-    assert_eq!(remote[0]["t"], "Remote loop");
+    assert_eq!(remote[0]["t"], "Remote dogear");
     assert!(remote[0]["at"].is_u64());
 }
 
@@ -367,8 +364,8 @@ fn the_workspace_ledger_is_kept_locally_and_shared_across_its_folders() {
     let file: Value = serde_json::from_str(&fs::read_to_string(&ledgers[0]).unwrap()).unwrap();
     let work = env.work().canonicalize().unwrap();
     assert_eq!(file["workspace"], work.to_string_lossy().as_ref());
-    assert_eq!(file["loops"][0]["t"], "Pick a name");
-    assert!(file["loops"][0]["at"].is_u64());
+    assert_eq!(file["dogears"][0]["t"], "Pick a name");
+    assert!(file["dogears"][0]["at"].is_u64());
     // Herdr's terminal is untouched.
     assert_eq!(env.label("t8k"), None);
 }
@@ -419,7 +416,7 @@ fn nothing_open_says_so_to_a_person_and_nothing_to_a_pipe() {
             .command(terminal, &env.work())
             .env("DOGEAR", env!("CARGO_BIN_EXE_dogear"))
             .output_in_a_terminal();
-        assert_eq!(out, "No open loops.\r\n", "{terminal:?}");
+        assert_eq!(out, "No dogears.\r\n", "{terminal:?}");
     }
     assert_eq!(env.ok(None, &["list", "--json"]), "[]\n");
 }
