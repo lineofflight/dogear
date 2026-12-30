@@ -61,15 +61,15 @@ fail() {
   exit 1
 }
 
-# The texts of the loops `list --json` prints, as a JSON array. The binary
-# prints each loop as an object, with its id and when it was added.
+# The texts of the dogears `list --json` prints, as a JSON array. The binary
+# prints each dogear as an object, with its id and when it was added.
 texts() {
   "$BIN" "$@" list --json | python3 -c '
 import json, sys
 print(json.dumps([entry["t"] for entry in json.load(sys.stdin)], ensure_ascii=False))'
 }
 
-# A list as the prototype printed it: the binary puts each loop's id
+# A list as the prototype printed it: the binary puts each dogear's id
 # after its number, and its age after its text.
 numbered() {
   "$BIN" list | sed -E 's/^([0-9]+\. )\[[0-9a-f]{4}\] /\1/; s/ \((now|[0-9]+[mhd])\)$//'
@@ -143,15 +143,15 @@ PY
 [[ "$(texts)" == '["Fresh item"]' ]] || fail "corrupt label recovery on add failed"
 
 # 8. --terminal flag and clear
-"$BIN" --terminal rig/t3 add "Remote loop" >/dev/null
-[[ "$(texts --terminal rig/t3)" == '["Remote loop"]' ]] || fail "--terminal add/list failed"
+"$BIN" --terminal rig/t3 add "Remote dogear" >/dev/null
+[[ "$(texts --terminal rig/t3)" == '["Remote dogear"]' ]] || fail "--terminal add/list failed"
 "$BIN" clear >/dev/null
 python3 - "$STATE_FILE" <<'PY'
 import json, sys
 state = json.load(open(sys.argv[1]))
 assert "herdr.dogear" not in state["t8k"], state["t8k"]
 remote = json.loads(state["rig/t3"]["herdr.dogear"])
-assert len(remote) == 1 and remote[0]["t"] == "Remote loop" and isinstance(remote[0]["at"], int), remote
+assert len(remote) == 1 and remote[0]["t"] == "Remote dogear" and isinstance(remote[0]["at"], int), remote
 PY
 
 echo "PASS: all dogear CLI tests passed"

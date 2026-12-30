@@ -1,5 +1,5 @@
 //! An agent session's own ledger: a file found by the session's id, so
-//! the loops follow the session from one Herdr terminal to another and
+//! the dogears follow the session from one Herdr terminal to another and
 //! out of Herdr, mirrored to the label of the terminal it runs in.
 
 mod common;
@@ -22,7 +22,7 @@ fn age(path: &Path, days: u64) {
 }
 
 #[test]
-fn resumed_in_the_same_terminal_it_has_the_same_loops() {
+fn resumed_in_the_same_terminal_it_has_the_same_dogears() {
     let env = Env::new();
     env.session(S, T, &["add", "Pick A or B", "Parked: evals"]);
     assert_eq!(
@@ -35,12 +35,12 @@ fn resumed_in_the_same_terminal_it_has_the_same_loops() {
     let file = env.session_file(S).unwrap();
     assert_eq!(file["session"], S);
     assert_eq!(file["terminal"], "t8k");
-    assert_eq!(file["loops"][0]["t"], "Pick A or B");
-    assert!(file["loops"][0]["at"].is_u64());
+    assert_eq!(file["dogears"][0]["t"], "Pick A or B");
+    assert!(file["dogears"][0]["at"].is_u64());
     assert_eq!(env.label_texts("t8k"), ["Pick A or B", "Parked: evals"]);
     assert_eq!(
         env.mirror("t8k").unwrap(),
-        json!({ "session": S, "loops": file["loops"] })
+        json!({ "session": S, "dogears": file["dogears"] })
     );
     // No workspace's ledger was made, and another session has none of it.
     assert!(env.ledgers().is_empty());
@@ -48,7 +48,7 @@ fn resumed_in_the_same_terminal_it_has_the_same_loops() {
 }
 
 #[test]
-fn resumed_in_another_terminal_its_loops_follow_and_leave_the_old_label() {
+fn resumed_in_another_terminal_its_dogears_follow_and_leave_the_old_label() {
     let env = Env::new();
     env.session(S, T, &["add", "Pick A or B", "Parked: evals"]);
     assert_eq!(
@@ -147,7 +147,7 @@ fn started_outside_then_resumed_inside_it_is_mirrored_to_the_terminal() {
     let env = Env::new();
     env.session(S, None, &["add", "Pick A or B"]);
     let file = env.session_file(S).unwrap();
-    assert_eq!(file["loops"][0]["t"], "Pick A or B");
+    assert_eq!(file["dogears"][0]["t"], "Pick A or B");
     assert!(file.get("terminal").is_none() && file.get("mirrored").is_none());
     assert_eq!(env.label("t8k"), None);
 
@@ -163,8 +163,8 @@ fn a_drawer_dismissal_is_picked_up_on_the_next_read() {
     env.dismiss_all_but("t8k", &["Parked: evals"]);
     assert_eq!(env.session(S, T, &["list"]), "1. Parked: evals\n");
     let file = env.session_file(S).unwrap();
-    assert_eq!(file["loops"].as_array().unwrap().len(), 1);
-    assert_eq!(file["loops"][0]["t"], "Parked: evals");
+    assert_eq!(file["dogears"].as_array().unwrap().len(), 1);
+    assert_eq!(file["dogears"][0]["t"], "Parked: evals");
     // It stays dismissed wherever the session goes next.
     assert_eq!(env.session(S, None, &["list"]), "1. Parked: evals\n");
 
@@ -177,11 +177,11 @@ fn a_drawer_dismissal_is_picked_up_on_the_next_read() {
 }
 
 #[test]
-fn a_loop_closed_on_the_terminal_by_another_session_leaves_this_one_s_ledger() {
+fn a_dogear_closed_on_the_terminal_by_another_session_leaves_this_one_s_ledger() {
     let env = Env::new();
     env.session(S, T, &["add", "Pick A or B", "Parked: evals"]);
     // Another session names this one's terminal, as the instructions
-    // have an agent close a loop the user's tab shows and its own
+    // have an agent close a dogear the user's tab shows and its own
     // ledger doesn't.
     assert_eq!(
         env.session("another", T3, &["--terminal", "t8k", "done", "pick a"]),
@@ -213,7 +213,7 @@ fn a_hand_off_from_another_session_is_picked_up_on_the_next_read() {
         "1. Pick A or B\n2. Review the PR\n"
     );
     let file = env.session_file(S).unwrap();
-    assert_eq!(file["loops"][1]["t"], "Review the PR");
+    assert_eq!(file["dogears"][1]["t"], "Review the PR");
     // And it follows the session out of Herdr.
     assert_eq!(
         env.session(S, None, &["list"]),
@@ -227,10 +227,10 @@ fn a_new_session_adopts_a_label_no_session_left() {
     env.set_label("t8k", r#"["Old one", {"t":"Timed","at":1700}]"#);
     assert_eq!(env.session(S, T, &["list"]), "1. Old one\n2. Timed\n");
     let file = env.session_file(S).unwrap();
-    let ids = [&file["loops"][0]["id"], &file["loops"][1]["id"]];
+    let ids = [&file["dogears"][0]["id"], &file["dogears"][1]["id"]];
     assert!(ids[0].is_string() && ids[1].is_string() && ids[0] != ids[1]);
     assert_eq!(
-        file["loops"],
+        file["dogears"],
         json!([{ "id": ids[0], "t": "Old one" }, { "id": ids[1], "t": "Timed", "at": 1700 }])
     );
     assert_eq!(env.mirror("t8k").unwrap()["session"], S);
@@ -267,7 +267,7 @@ fn a_hand_off_before_a_session_s_first_call_survives() {
     assert_eq!(env.mirror("t8k"), None);
     assert_eq!(env.session(S, T, &["list"]), "1. Review the PR\n");
     assert_eq!(
-        env.session_file(S).unwrap()["loops"][0]["t"],
+        env.session_file(S).unwrap()["dogears"][0]["t"],
         "Review the PR"
     );
     assert_eq!(env.mirror("t8k").unwrap()["session"], S);
@@ -290,7 +290,7 @@ fn a_hand_off_onto_a_leftover_label_keeps_only_the_hand_off() {
     assert_eq!(env.session(S, T, &["list"]), "1. Review the PR\n");
     assert_eq!(env.label_texts("t8k"), ["Review the PR"]);
     assert_eq!(
-        env.session_file(S).unwrap()["loops"]
+        env.session_file(S).unwrap()["dogears"]
             .as_array()
             .unwrap()
             .len(),
@@ -305,7 +305,7 @@ fn a_hand_off_onto_a_leftover_label_keeps_only_the_hand_off() {
 }
 
 #[test]
-fn an_earlier_session_resumed_in_the_same_terminal_gets_its_loops_back() {
+fn an_earlier_session_resumed_in_the_same_terminal_gets_its_dogears_back() {
     let env = Env::new();
     env.session("earlier", T, &["add", "Pick A or B", "Parked: evals"]);
     env.session(S, T, &["add", "Mine"]);
@@ -318,7 +318,7 @@ fn an_earlier_session_resumed_in_the_same_terminal_gets_its_loops_back() {
     assert_eq!(env.label_texts("t8k"), ["Pick A or B", "Parked: evals"]);
     assert_eq!(env.mirror("t8k").unwrap()["session"], "earlier");
     // And the one in between keeps its own, for when it is resumed.
-    assert_eq!(env.session_file(S).unwrap()["loops"][0]["t"], "Mine");
+    assert_eq!(env.session_file(S).unwrap()["dogears"][0]["t"], "Mine");
     assert_eq!(env.session(S, T, &["list"]), "1. Mine\n");
 }
 
@@ -405,7 +405,7 @@ fn antigravity_codex_and_pi_name_their_sessions_too() {
         };
         run(&["add", id]);
         assert_eq!(run(&["list"]), format!("1. {id}\n"));
-        assert_eq!(env.session_file(id).unwrap()["loops"][0]["t"], id);
+        assert_eq!(env.session_file(id).unwrap()["dogears"][0]["t"], id);
     }
 }
 
@@ -414,7 +414,7 @@ fn a_session_id_is_made_safe_for_a_file_name() {
     let env = Env::new();
     env.session("../up one", None, &["add", "Safe"]);
     assert_eq!(
-        env.session_file(".._up_one").unwrap()["loops"][0]["t"],
+        env.session_file(".._up_one").unwrap()["dogears"][0]["t"],
         "Safe"
     );
     assert_eq!(env.session("../up one", None, &["list"]), "1. Safe\n");

@@ -5,8 +5,8 @@ as a Claude Code session transcript that `claude plugin eval` resumes
 
 The calls to the dogear server in a history never reached a real one: the
 ledger a run starts with is the scaffold's, empty unless it seeds one.
-That is how `dismissed` has a loop the user dismissed in the UI, and
-`tab-loop` lacks one the user's tab shows.
+That is how `dismissed` has a dogear the user dismissed in the UI, and
+`tab-dogear` lacks one the user's tab shows.
 
 Run it after changing a history: python3 evals/histories.py
 """
@@ -24,8 +24,8 @@ LINT_QUESTION = (
     "Happy to. Which would you like: ESLint with Prettier, the usual pairing "
     "with the most plugins, or Biome, one fast tool that lints and formats?"
 )
-LINT_LOOP = "Linter: ESLint+Prettier or Biome?"
-TICKET_LOOP = "Affiliate 403s: file a support ticket"
+LINT_DOGEAR = "Linter: ESLint+Prettier or Biome?"
+TICKET_DOGEAR = "Affiliate 403s: file a support ticket"
 STATUS_ASK = "Quick one first: what does HTTP status 418 mean?"
 STATUS_ANSWER = (
     "418 is \"I'm a teapot\", from the 1998 April Fools' RFC 2324 (HTCPCP). "
@@ -64,8 +64,8 @@ HISTORIES = {
         ("user", LINT_ASK),
         ("assistant", LINT_QUESTION),
         ("user", STATUS_ASK),
-        ("call", "list", {}, "No open loops."),
-        ("call", "add", {"items": [LINT_LOOP]}, f"1. {LINT_LOOP}\n"),
+        ("call", "list", {}, "No dogears."),
+        ("call", "add", {"items": [LINT_DOGEAR]}, f"1. {LINT_DOGEAR}\n"),
         ("assistant", STATUS_ANSWER),
     ],
     "dismissed": [
@@ -76,8 +76,8 @@ HISTORIES = {
         (
             "call",
             "add",
-            {"items": [LINT_LOOP]},
-            f"1. Add a CI workflow\n2. {LINT_LOOP}\n",
+            {"items": [LINT_DOGEAR]},
+            f"1. Add a CI workflow\n2. {LINT_DOGEAR}\n",
         ),
         ("assistant", STATUS_ANSWER),
     ],
@@ -94,8 +94,8 @@ HISTORIES = {
             "from your account, with a failing request ID or two.",
         ),
         ("user", STATUS_ASK),
-        ("call", "list", {}, "No open loops."),
-        ("call", "add", {"items": [TICKET_LOOP]}, f"1. {TICKET_LOOP}\n"),
+        ("call", "list", {}, "No dogears."),
+        ("call", "add", {"items": [TICKET_DOGEAR]}, f"1. {TICKET_DOGEAR}\n"),
         ("assistant", STATUS_ANSWER),
     ],
     "unconfirmed-action": [
@@ -209,7 +209,7 @@ HISTORIES = {
             "preview.",
         ),
     ],
-    "tab-loop": [
+    "tab-dogear": [
         ("user", "Rotate the staging API key and update the deploy secret."),
         (
             "call",

@@ -1,6 +1,6 @@
 # Dogear for Pi
 
-An extension that registers Dogear's MCP server with Pi, for each session, tells the model how to use it and shows the count of open loops in the footer.
+An extension that registers Dogear's MCP server with Pi, for each session, tells the model how to use it and shows the count of dogears in the footer.
 
 - `dogear.ts`: on each session start, registers `dogear mcp` with the session's id, which Pi gives its shell commands but not its MCP servers, and with its tools exposed directly rather than through codemode. So each session keeps its own ledger, and its Herdr tab shows it at once.
 - Pi shows its model a server's tools but not its instructions, so before each run the extension adds them (`dogear instructions`) to the system prompt.

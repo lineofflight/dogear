@@ -1,17 +1,17 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { parseLoops, parseLoopEntries, formatAge, ageStage, resolveCurrentTerminal, partitionLoops, tabLead, tabLabel, buttonInStrip } from "../integrations/herdr/mods/dogear/logic.js";
+import { parseDogears, parseDogearEntries, formatAge, ageStage, resolveCurrentTerminal, partitionDogears, tabLead, tabLabel, buttonInStrip } from "../integrations/herdr/mods/dogear/logic.js";
 
-test("parseLoops and parseLoopEntries handle strings and {t, at} objects", () => {
-  assert.deepEqual(parseLoops('[" First ", "", {"t":"Second","at":1700}, 42, null]'), ["First", "Second"]);
-  assert.deepEqual(parseLoopEntries('[" First ", {"t":"Second","at":1700}]'), [
+test("parseDogears and parseDogearEntries handle strings and {t, at} objects", () => {
+  assert.deepEqual(parseDogears('[" First ", "", {"t":"Second","at":1700}, 42, null]'), ["First", "Second"]);
+  assert.deepEqual(parseDogearEntries('[" First ", {"t":"Second","at":1700}]'), [
     { text: "First", at: null },
     { text: "Second", at: 1700 },
   ]);
-  assert.deepEqual(parseLoops(undefined), []);
-  assert.deepEqual(parseLoops(""), []);
-  assert.deepEqual(parseLoops("{bad-json"), []);
-  assert.deepEqual(parseLoops('{"not":"an-array"}'), []);
+  assert.deepEqual(parseDogears(undefined), []);
+  assert.deepEqual(parseDogears(""), []);
+  assert.deepEqual(parseDogears("{bad-json"), []);
+  assert.deepEqual(parseDogears('{"not":"an-array"}'), []);
 });
 
 test("formatAge and ageStage format durations and bucket into 4 closing-arc stages", () => {
@@ -43,7 +43,7 @@ test("resolveCurrentTerminal falls back to active tab lead terminal when focused
   assert.equal(resolveCurrentTerminal(null, spaces, panes), "t2");
 });
 
-test("partitionLoops separates current vs live others, ignores finished, and applies optimistic overrides", () => {
+test("partitionDogears separates current vs live others, ignores finished, and applies optimistic overrides", () => {
   const now = 1000;
   const terminals = [
     { address: "t8k", state: "live", labels: { "herdr.dogear": '["Hans homework?"]' } },
@@ -60,7 +60,7 @@ test("partitionLoops separates current vs live others, ignores finished, and app
     { pane: "rig/p3", terminal: "rig/t3" },
   ];
 
-  const res = partitionLoops(terminals, agents, panes, "rig/t3", new Map(), now);
+  const res = partitionDogears(terminals, agents, panes, "rig/t3", new Map(), now);
   assert.equal(res.total, 4);
   assert.deepEqual(res.current, [
     { address: "rig/t3", index: 1, text: "12-31 rule", at: null },
@@ -73,7 +73,7 @@ test("partitionLoops separates current vs live others, ignores finished, and app
   const opt = new Map([
     ["rig/t3", { raw: '[{"t":"What you want & hours","at":500},"12-31 rule"]', entries: [{ text: "12-31 rule", at: null }], until: 2000 }],
   ]);
-  const resOpt = partitionLoops(terminals, agents, panes, "rig/t3", opt, now);
+  const resOpt = partitionDogears(terminals, agents, panes, "rig/t3", opt, now);
   assert.equal(resOpt.total, 3);
   assert.deepEqual(resOpt.current, [{ address: "rig/t3", index: 0, text: "12-31 rule", at: null }]);
 });

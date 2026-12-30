@@ -1,6 +1,6 @@
 {
   "$schema": "https://antigravity.google/schemas/v1/plugin.json",
   "name": "dogear",
-  "description": "Open loops ledger for Antigravity through the dogear MCP server",
+  "description": "Dogears ledger for Antigravity through the dogear MCP server",
   "version": "0.2.2"
 }

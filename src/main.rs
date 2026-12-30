@@ -16,19 +16,19 @@ const USAGE: &str = "Usage: dogear [--terminal <id> | --session <id-prefix>] [li
 
 const HELP: &str = "
 Commands:
-  list [--json]              Print the open loops, numbered, each with its id and
+  list [--json]              Print the dogears, numbered, each with its id and
                              age (the default); outside an agent's session, also
                              those of every session in this workspace
-  add <text>...              Record each text as a loop
-  done <idx-id-or-match>...  Close loops by number, by id, or by text only one contains
+  add <text>...              Record each text as a dogear
+  done <idx-id-or-match>...  Close dogears by number, by id, or by text only one contains
   clear                      Close them all
-  ui                         Browse the loops of this workspace's sessions, to
+  ui                         Browse the dogears of this workspace's sessions, to
                              search, copy, dismiss and undo; also `dogear pick`
   ui --all                   Those of every workspace
   ui --session <id-prefix>   Those of one session
-  ui --print                 Print the loop picked and exit, rather than copy it
+  ui --print                 Print the dogear picked and exit, rather than copy it
   ui --rex-target <block>    Paste it into that Rex block and exit
-  adopt <id-prefix>          Take on the loops of the ended session whose id starts so
+  adopt <id-prefix>          Take on the dogears of the ended session whose id starts so
   adopt                      Inside Herdr, those of the last session to end here
   adopt --all                Take on those of every ended session
   adopt --list               Print them, changing nothing
@@ -46,7 +46,7 @@ Commands:
   herdr uninstall            Remove the Herdr mod
 
 Options:
-  --terminal <id>            Use that Herdr terminal's ledger, to hand a loop over
+  --terminal <id>            Use that Herdr terminal's ledger, to hand a dogear over
   --session <id-prefix>      Use the ledger of that session in this workspace
   -h, --help                 Print this help
   -V, --version              Print the version
@@ -78,12 +78,12 @@ fn print(text: &str) {
     let _ = std::io::stdout().lock().write_all(text.as_bytes());
 }
 
-/// An ended session, as `workspace::header` has it, and its loops.
+/// An ended session, as `workspace::header` has it, and its dogears.
 fn describe(orphan: &Orphan) -> String {
     let now = now();
     let header = workspace::header(orphan.agent.as_deref(), &orphan.id, orphan.used, now);
     let mut text = format!("{header}\n");
-    for entry in &orphan.loops {
+    for entry in &orphan.dogears {
         text += &format!("  {}\n", ledger::line(entry, now));
     }
     text
@@ -120,7 +120,7 @@ fn adopt(store: &Store, args: &[String]) -> Option<Result<(), Error>> {
             Err(e) => return Some(Err(e)),
         };
     } else if orphans.is_empty() {
-        eprintln!("dogear: no orphaned loops");
+        eprintln!("dogear: no orphaned dogears");
         return Some(Ok(()));
     } else if !list && !all && !told_apart {
         // Picking the last used here could empty the ledger of a session
@@ -158,7 +158,7 @@ fn adopt(store: &Store, args: &[String]) -> Option<Result<(), Error>> {
     }))
 }
 
-/// Whose loops a command works on.
+/// Whose dogears a command works on.
 enum Scope {
     /// One ledger: an agent session's, or the one named.
     Ledger(Store),
@@ -170,20 +170,20 @@ enum Scope {
 
 /// Prints `text`, or to a person looking at nothing, that there is
 /// nothing.
-fn print_loops(text: &str) {
+fn print_dogears(text: &str) {
     if text.is_empty() && std::io::stdout().is_terminal() {
-        print("No open loops.\n");
+        print("No dogears.\n");
     } else {
         print(text);
     }
 }
 
 /// Says on stderr what `done` closed nothing for: `missed`, and
-/// `ambiguous`, each with a line for every loop it matched. Whether
+/// `ambiguous`, each with a line for every dogear it matched. Whether
 /// anything was refused, as the exit code says.
 fn refused(missed: &[String], ambiguous: &[(String, Vec<String>)]) -> bool {
     for token in missed {
-        eprintln!("dogear: no open loop matches {token:?}");
+        eprintln!("dogear: no dogear matches {token:?}");
     }
     for (token, matched) in ambiguous {
         eprint!("dogear: {}", ledger::ambiguity(token, matched));
@@ -201,7 +201,7 @@ fn ledger_command(scope: &Scope, cmd: &str, args: &[String]) -> Option<Result<u8
             if json {
                 print(&format!("{}\n", ledger::serialize(&entries)));
             } else {
-                print_loops(&ledger::numbered(&entries, now));
+                print_dogears(&ledger::numbered(&entries, now));
             }
             0
         }),
@@ -209,7 +209,7 @@ fn ledger_command(scope: &Scope, cmd: &str, args: &[String]) -> Option<Result<u8
             if json {
                 print(&format!("{}\n", workspace::json(&groups)));
             } else {
-                print_loops(&workspace::render(&groups, now));
+                print_dogears(&workspace::render(&groups, now));
                 if std::io::stdout().is_terminal()
                     && let Some(tag) = dogear::upgrade::available()
                 {
@@ -352,7 +352,7 @@ fn run(argv: &[String]) -> u8 {
             print(&format!("{USAGE}\n{HELP}"));
             return 0;
         }
-        // It shows a person every session's loops, not one terminal's.
+        // It shows a person every session's dogears, not one terminal's.
         if terminal.is_some() {
             return usage();
         }
@@ -366,7 +366,7 @@ fn run(argv: &[String]) -> u8 {
     }
 
     // A terminal given outright is that terminal's label, whoever asks:
-    // how one session hands a loop to another. Else the ledger of the
+    // how one session hands a dogear to another. Else the ledger of the
     // session the command runs in, which a call to the MCP server may
     // name itself, with the agent whose session it is; with no session,
     // the terminal's label inside Herdr and the workspace's file outside

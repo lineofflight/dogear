@@ -1,5 +1,5 @@
 // Dogear for Herdr, on any layout, stock main included, with no layout of its
-// own: a "<n> dogears" button for the focused session's open loops; nothing at
+// own: a "<n> dogears" button for the focused session's dogears; nothing at
 // all at none. On a layout with Herdr's tab strip (sheet-tabs, as main has),
 // it sits at the strip's right, just left of Files and Changes, drawn as they
 // are: an icon and its words, muted, lit under the pointer, selected while the
@@ -11,12 +11,12 @@
 // click closes it.
 //
 // The list opens where the command palette does, as the palette looks and
-// works: Herdr's popup frame, its search box (focused, filtering the loops as
+// works: Herdr's popup frame, its search box (focused, filtering the dogears as
 // you type) and its rows (closing ring, text, age turning into × under the
 // pointer), the first selected, ↑/↓ moving the selection. Enter or a click on
-// a row closes the list and pastes that loop into the terminal's prompt,
+// a row closes the list and pastes that dogear into the terminal's prompt,
 // without sending it; ⌘⌫ (Ctrl+Backspace elsewhere) dismisses the selected
-// loop, as × does, and the list stays open until none are left. Esc or a
+// dogear, as × does, and the list stays open until none are left. Esc or a
 // click outside closes it. `dogear.toggle` opens or closes it too, for a key
 // binding in keys.json.
 //
@@ -33,7 +33,7 @@
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input, ScrollHandle } from "gpui-base";
 import { terminals, agents, panes, spaces, focused, theme, hc, run, props, settings, checking, layout, shared, window, openOverlay, closeOverlay, nextCommand } from "herdr";
-import { resolveCurrentTerminal, partitionLoops, formatAge, ageStage, tabLead, tabLabel, buttonInStrip, BUTTON_ROOM } from "./logic.js";
+import { resolveCurrentTerminal, partitionDogears, formatAge, ageStage, tabLead, tabLabel, buttonInStrip, BUTTON_ROOM } from "./logic.js";
 
 const MOD = "dogear";
 // The window that places the button: kept, so it comes back on each start
@@ -63,14 +63,14 @@ const FOLLOW = 500;
 const JUST_CLOSED = 400;
 
 // The kept windows, by the name each gives the button and list it opens; and
-// loops dismissed but not yet gone from their label, shared so the button's
+// dogears dismissed but not yet gone from their label, shared so the button's
 // count drops at once too.
 const keepers = new Map();
 let named = 0;
 const optimistic = new Map();
 let dismissed = 0;
 
-function loopsDigest(allTerminals) {
+function dogearsDigest(allTerminals) {
   let out = "";
   for (const t of allTerminals) {
     if (t.state === "live" && t.labels?.["herdr.dogear"]) {
@@ -171,7 +171,7 @@ export default class DogearButton extends View {
     this.from = null;
     try { this.firstSeen = JSON.parse(localStorage.getItem("dogear.firstSeen") ?? "{}"); } catch { this.firstSeen = {}; }
     if (!this.firstSeen || typeof this.firstSeen !== "object" || Array.isArray(this.firstSeen)) this.firstSeen = {};
-    this.lastDigest = loopsDigest(terminals());
+    this.lastDigest = dogearsDigest(terminals());
     this.lastDismissed = dismissed;
     if (checking()) return;
 
@@ -195,10 +195,10 @@ export default class DogearButton extends View {
       }
       // The button shows whether the list does.
       if (p.button) {
-        cx.spawn(async (loopCx) => {
+        cx.spawn(async (taskCx) => {
           for (;;) {
             await this.from.next();
-            loopCx.notify();
+            taskCx.notify();
           }
         });
       }
@@ -210,7 +210,7 @@ export default class DogearButton extends View {
         this.at = 0;
         this.shown = [];
         this.scroll = ScrollHandle.new();
-        this.input = InputState.new({ placeholder: "Search open loops…" });
+        this.input = InputState.new({ placeholder: "Search dogears…" });
         this.input.on("change", (_e, changeCx) => {
           this.query = this.input.value();
           this.at = 0;
@@ -225,22 +225,22 @@ export default class DogearButton extends View {
       this.name = String(++named);
       keepers.set(this.name, this);
       // `dogear.toggle` (a key binding, or `herdr-app do dogear.toggle`) opens or closes the list.
-      cx.spawn(async (loopCx) => {
+      cx.spawn(async (taskCx) => {
         for (;;) {
           const command = await nextCommand();
           if (command === "toggle" || command === "open") this.toggle(command === "open");
-          loopCx.notify();
+          taskCx.notify();
         }
       });
       // The button goes where it belongs once the words it is placed by are
       // measured, and back there whenever the window or layout changes; back
-      // if Herdr closed it; gone while there are no loops.
+      // if Herdr closed it; gone while there are no dogears.
       cx.timer.every(FOLLOW, (tickCx) => this.follow(tickCx));
     }
 
     if (!this.name) {
       cx.timer.every(400, (tickCx) => {
-        const next = loopsDigest(terminals());
+        const next = dogearsDigest(terminals());
         if (next !== this.lastDigest || dismissed !== this.lastDismissed) {
           this.lastDigest = next;
           this.lastDismissed = dismissed;
@@ -306,7 +306,7 @@ export default class DogearButton extends View {
 
   // The words the button is placed by: the shown space's tab names, the
   // shown one's in medium as the strip sets it, Files and Changes, and the
-  // button's own, for `n` loops.
+  // button's own, for `n` dogears.
   texts(n) {
     const out = [["Files", false], ["Changes", false], [plural(n), false], [String(n), false]];
     const space = spaces().find((s) => s.active);
@@ -345,12 +345,12 @@ export default class DogearButton extends View {
   }
 
   // Where the button goes now: the window's spot, size and props; null for
-  // nowhere, with no loops or no room; undefined where the window can't be
+  // nowhere, with no dogears or no room; undefined where the window can't be
   // measured.
   where() {
     const s = screen();
     if (!s) return undefined;
-    const n = this.loops(Date.now()).current.length;
+    const n = this.dogears(Date.now()).current.length;
     if (n === 0) return null;
     let root = null;
     try { root = layout(); } catch {}
@@ -411,7 +411,7 @@ export default class DogearButton extends View {
   }
 
   // Opens the button where it belongs, in place of the one open, once the
-  // words it is placed by are measured; with no loops or no room, only
+  // words it is placed by are measured; with no dogears or no room, only
   // closes that one.
   follow(cx) {
     if (checking()) return;
@@ -452,11 +452,11 @@ export default class DogearButton extends View {
     return nowMs;
   }
 
-  // The focused session's loops, each with its age.
-  loops(now) {
+  // The focused session's dogears, each with its age.
+  dogears(now) {
     const allPanes = panes();
     const currentTerminal = resolveCurrentTerminal(focused(), spaces(), allPanes);
-    const found = partitionLoops(terminals(), agents(), allPanes, currentTerminal, optimistic, now);
+    const found = partitionDogears(terminals(), agents(), allPanes, currentTerminal, optimistic, now);
     for (const item of found.current) {
       item.createdMs = this.resolveCreatedAtMs(item.address, item.text, item.at, now);
       item.ageMs = Math.max(0, now - item.createdMs);
@@ -500,7 +500,7 @@ export default class DogearButton extends View {
   }
 
   // Closes the list and puts `item`'s text in the terminal's prompt, by way of
-  // the clipboard and Herdr's own paste, so it isn't sent. The loop stays.
+  // the clipboard and Herdr's own paste, so it isn't sent. The dogear stays.
   paste(cx, item) {
     if (!item || !this.from) return;
     cx.write_to_clipboard(item.text);
@@ -509,7 +509,7 @@ export default class DogearButton extends View {
     run("terminal.paste");
   }
 
-  // Dismisses a loop, at once on screen and then in its label; the list
+  // Dismisses a dogear, at once on screen and then in its label; the list
   // closes once the session has none left.
   dismiss(cx, address, raw, entries, index) {
     const now = Date.now();
@@ -598,10 +598,10 @@ export default class DogearButton extends View {
 
   // The list, as the command palette lays out its own: padding, its search
   // box, and rows of its height and type, muted until selected or under the
-  // pointer, scrolling past as many rows as it shows; the loops whose text
+  // pointer, scrolling past as many rows as it shows; the dogears whose text
   // holds what was typed, in any case. Its keys, the search box focused or
   // not: ↑/↓ (round at the ends, kept in view), ⌘⌫ to dismiss the selected
-  // loop, Esc to close; Enter is the search box's submit.
+  // dogear, Esc to close; Enter is the search box's submit.
   renderList(t, current, currentRaw, currentEntries) {
     const query = (this.query ?? "").trim().toLowerCase();
     const shown = query ? current.filter((item) => item.text.toLowerCase().includes(query)) : current;
@@ -614,7 +614,7 @@ export default class DogearButton extends View {
       const ageText = formatAge(item.ageMs);
       const arcColor = stageColor(t, item.stage);
       return h_flex()
-        .id(`loop-cur-${item.address}-${item.index}`)
+        .id(`dogear-cur-${item.address}-${item.index}`)
         .h(LIST.row)
         .flex_none()
         .mx(6)
@@ -642,7 +642,7 @@ export default class DogearButton extends View {
           row.child(this.dismissButton(t, `dismiss-cur-${item.address}-${item.index}`, item.address, currentRaw, currentEntries, item.index))
         );
     });
-    const empty = current.length === 0 ? "No open loops in this session" : `Nothing matches "${this.query.trim()}".`;
+    const empty = current.length === 0 ? "No dogears in this session" : `Nothing matches "${this.query.trim()}".`;
     return v_flex()
       .id("dogear")
       .when(Boolean(this.handle), (el) => el.track_focus(this.handle))
@@ -683,7 +683,7 @@ export default class DogearButton extends View {
           .bg(t.background)
           .child(svg("mods/workspace-chrome/search.svg").size(16).text_color(t.dim))
           .when(Boolean(this.input), (el) => el.child(Input.new(this.input).flex_1().h_full().text_size(12.8).text_color(t.foreground)))
-          .when(!this.input, (el) => el.child(div().flex_1().text_size(12.8).text_color(t.dim).child("Search open loops…")))
+          .when(!this.input, (el) => el.child(div().flex_1().text_size(12.8).text_color(t.dim).child("Search dogears…")))
           .child(div().text_size(11).text_color(t.dim).child("Esc"))
       )
       .child(
@@ -701,7 +701,7 @@ export default class DogearButton extends View {
     // What mod.open opens is empty; so is the kept window, but for the words
     // it measures, unseen.
     if (this.bootstrap || ((p.button || p.popup) && !this.from)) return div();
-    const { current, currentRaw, currentEntries } = this.loops(Date.now());
+    const { current, currentRaw, currentEntries } = this.dogears(Date.now());
     if (this.name) return this.renderMeasures(current.length);
     const t = theme();
     if (p.popup) return this.renderList(t, current, currentRaw, currentEntries);

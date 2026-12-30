@@ -4,11 +4,11 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Dogear</title>
-  <meta name="description" content="Never lose a question when you change the subject. Dogear is an open loops ledger for coding agents.">
+  <meta name="description" content="Never lose a question when you change the subject. Dogear keeps your coding agent’s open questions and parked ideas in a ledger.">
   <meta name="color-scheme" content="light dark">
   <meta property="og:type" content="website">
   <meta property="og:title" content="Dogear">
-  <meta property="og:description" content="Never lose a question when you change the subject. An open loops ledger for coding agents.">
+  <meta property="og:description" content="Never lose a question when you change the subject. Your coding agent keeps open questions and parked ideas in a ledger.">
   <meta property="og:url" content="https://lineofflight.dev/dogear/">
   <link rel="canonical" href="https://lineofflight.dev/dogear/">
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%238b949e' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8Z'/%3E%3Cpath d='M12 3v6a2 2 0 0 0 2 2h6'/%3E%3C/svg%3E">
@@ -390,13 +390,13 @@
       color: var(--dim);
     }
 
-    .loops {
+    .dogears {
       margin: 0;
       padding: 0;
       list-style: none;
     }
 
-    .loop {
+    .dogear {
       display: flex;
       align-items: center;
       gap: 0.625rem;
@@ -404,7 +404,7 @@
       padding: 0 0.5rem 0 0.625rem;
     }
 
-    .loop svg {
+    .dogear svg {
       flex: none;
       fill: none;
       stroke: currentColor;
@@ -413,9 +413,9 @@
       color: var(--stage);
     }
 
-    .loop circle { stroke-opacity: 0.2; }
+    .dogear circle { stroke-opacity: 0.2; }
 
-    .loop span:not([class]) {
+    .dogear span:not([class]) {
       flex: 1;
       min-width: 0;
       overflow: hidden;
@@ -449,10 +449,10 @@
       pointer-events: none;
     }
 
-    .loop:is(:hover, .open, :has(:focus-visible)) { background: var(--surface); }
-    .loop:is(:hover, .open, :has(:focus-visible)) .age { visibility: hidden; }
+    .dogear:is(:hover, .open, :has(:focus-visible)) { background: var(--surface); }
+    .dogear:is(:hover, .open, :has(:focus-visible)) .age { visibility: hidden; }
 
-    .loop:is(:hover, .open) .x, .x:focus-visible {
+    .dogear:is(:hover, .open) .x, .x:focus-visible {
       opacity: 1;
       pointer-events: auto;
     }
@@ -576,7 +576,7 @@
       <section class="hero">
         <svg class="mark" width="56" height="56" stroke-width="1.4" aria-hidden="true"><use href="#mark"/></svg>
         <h1>Never lose a question when you change the subject.</h1>
-        <p class="lede">Dogear is an open loops ledger for coding agents. Your agent saves what a conversation leaves behind, like an unanswered question or a parked idea, and closes it once it’s settled.</p>
+        <p class="lede">Dogear is a ledger for coding agents. Your agent saves what a conversation leaves behind, like an unanswered question or a parked idea, as a dogear, and closes it once it’s settled.</p>
 
         <div class="install">
           <div class="tabs" role="tablist" aria-label="Install with">
@@ -609,7 +609,7 @@
         </div>
         <div class="caption">
           <h2>You pivot. The question stays.</h2>
-          <p>Claude asks about the retry limit, and you turn to a bug. Before it starts on the bug, the agent saves the question you left. <code>dogear status</code> keeps the count and the oldest loop’s age in your status line. Where nothing shows it, the reply ends with a line like “Dogear: 1 open.”</p>
+          <p>Claude asks about the retry limit, and you turn to a bug. Before it starts on the bug, the agent saves the question you left. <code>dogear status</code> keeps the count and the oldest dogear’s age in your status line. Where nothing shows it, the reply ends with a line like “Dogear: 1 open.”</p>
         </div>
       </section>
 
@@ -629,7 +629,7 @@
         </div>
         <div class="caption">
           <h2>Go back to it from any shell.</h2>
-          <p><code>dogear ui</code> lists what every session in the project left open, whichever agent it was in. Copy a loop, dismiss it, or take that back. Plain <code>dogear</code> prints the same list with the command that resumes each session, and <code>dogear done retry</code> closes a loop by its text.</p>
+          <p><code>dogear ui</code> lists what every session in the project left open, whichever agent it was in. Copy a dogear, dismiss it, or take that back. Plain <code>dogear</code> prints the same list with the command that resumes each session, and <code>dogear done retry</code> closes a dogear by its text.</p>
         </div>
       </section>
 
@@ -642,39 +642,39 @@
             <div class="card" id="card">
               <label class="search">
                 <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="4.75"/><path d="m10.5 10.5 3.25 3.25"/></svg>
-                <input type="search" placeholder="Search open loops…" aria-label="Search loops" autocomplete="off" spellcheck="false">
+                <input type="search" placeholder="Search dogears…" aria-label="Search dogears" autocomplete="off" spellcheck="false">
                 <span class="esc" aria-hidden="true">Esc</span>
               </label>
-              <ul class="loops">
-                <li class="loop s1" title="18m · Checkout retry limit: 3 or 5?">
+              <ul class="dogears">
+                <li class="dogear s1" title="18m · Checkout retry limit: 3 or 5?">
                   <svg width="13" height="13" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="5.75"/><path d="M8 2.25A5.75 5.75 0 0 1 13.75 8"/></svg>
                   <span>Checkout retry limit: 3 or 5?</span>
                   <span class="end"><span class="age">18m</span><button type="button" class="x" aria-label="Dismiss">×</button></span>
                 </li>
-                <li class="loop s2" title="4h · Deploy the login fix to production?">
+                <li class="dogear s2" title="4h · Deploy the login fix to production?">
                   <svg width="13" height="13" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="5.75"/><path d="M8 2.25A5.75 5.75 0 0 1 8 13.75"/></svg>
                   <span>Deploy the login fix to production?</span>
                   <span class="end"><span class="age">4h</span><button type="button" class="x" aria-label="Dismiss">×</button></span>
                 </li>
-                <li class="loop s3" title="2d · Evals for the date parser">
+                <li class="dogear s3" title="2d · Evals for the date parser">
                   <svg width="13" height="13" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="5.75"/><path d="M8 2.25A5.75 5.75 0 1 1 2.25 8"/></svg>
                   <span>Evals for the date parser</span>
                   <span class="end"><span class="age">2d</span><button type="button" class="x" aria-label="Dismiss">×</button></span>
                 </li>
-                <li class="loop s4" title="4d · Read the pricing page draft">
+                <li class="dogear s4" title="4d · Read the pricing page draft">
                   <svg width="13" height="13" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="5.75"/><path d="M8 2.25A5.75 5.75 0 1 1 7.99 2.25"/></svg>
                   <span>Read the pricing page draft</span>
                   <span class="end"><span class="age">4d</span><button type="button" class="x" aria-label="Dismiss">×</button></span>
                 </li>
               </ul>
               <p class="empty" id="no-match" hidden>Nothing matches “<span></span>”.</p>
-              <p class="empty" id="no-loops" hidden>No open loops in this session. <button type="button" class="reset">Reset</button></p>
+              <p class="empty" id="no-dogears" hidden>No dogears in this session. <button type="button" class="reset">Reset</button></p>
             </div>
           </div>
         </div>
         <div class="caption">
           <h2>Better still in Herdr.</h2>
-          <p>Herdr is optional. With it, a button beside the tabs counts the focused session’s loops and opens this list. Each ring fills as its loop waits, amber after a day and coral after three. Enter pastes a loop into the prompt without sending it. Hover or tap to dismiss one.</p>
+          <p>Herdr is optional. With it, a button beside the tabs counts the focused session’s dogears and opens this list. Each ring fills as its dogear waits, amber after a day and coral after three. Enter pastes a dogear into the prompt without sending it. Hover or tap to dismiss one.</p>
         </div>
       </section>
 
@@ -781,15 +781,15 @@
     }
 
     // The list: "<n> dogears" opens and closes it, the search box filters it
-    // as you type, any case, × dismisses a loop, Esc closes it and Reset
-    // brings the loops back. A touch shows a row's × as a hover would.
+    // as you type, any case, × dismisses a dogear, Esc closes it and Reset
+    // brings the dogears back. A touch shows a row's × as a hover would.
     const toggle = document.querySelector('.toggle');
     const card = document.getElementById('card');
     const search = card.querySelector('input');
-    const list = document.querySelector('.loops');
+    const list = document.querySelector('.dogears');
     const noMatch = document.getElementById('no-match');
-    const noLoops = document.getElementById('no-loops');
-    const loops = list.innerHTML;
+    const noDogears = document.getElementById('no-dogears');
+    const dogears = list.innerHTML;
 
     function update() {
       const rows = [...list.children];
@@ -803,7 +803,7 @@
       const n = rows.length;
       toggle.textContent = `${n} ${n === 1 ? 'dogear' : 'dogears'}`;
       toggle.hidden = !n;
-      noLoops.hidden = n > 0;
+      noDogears.hidden = n > 0;
       noMatch.hidden = !n || shown > 0;
       noMatch.querySelector('span').textContent = query;
     }
@@ -829,7 +829,7 @@
     });
 
     list.addEventListener('click', (e) => {
-      const row = e.target.closest('.loop');
+      const row = e.target.closest('.dogear');
       if (!row) return;
       if (e.target.closest('.x')) {
         let next = row.nextElementSibling;
@@ -838,7 +838,7 @@
         while (prev?.hidden) prev = prev.previousElementSibling;
         row.remove();
         update();
-        const to = (next ?? prev)?.querySelector('.x') ?? (noLoops.hidden ? search : noLoops.querySelector('.reset'));
+        const to = (next ?? prev)?.querySelector('.x') ?? (noDogears.hidden ? search : noDogears.querySelector('.reset'));
         to.focus();
         return;
       }
@@ -847,8 +847,8 @@
       }
     });
 
-    noLoops.querySelector('.reset').addEventListener('click', () => {
-      list.innerHTML = loops;
+    noDogears.querySelector('.reset').addEventListener('click', () => {
+      list.innerHTML = dogears;
       search.value = '';
       update();
       show(true);

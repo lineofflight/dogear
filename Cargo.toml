@@ -1,6 +1,6 @@
 [package]
 name = "dogear"
-description = "An open loops ledger for coding agents."
+description = "A ledger of open questions and parked ideas for coding agents."
 version = "0.2.2"
 edition = "2024"
 rust-version = "1.92"

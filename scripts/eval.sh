@@ -1,5 +1,5 @@
 #!/bin/sh
-# Run the eval of the open loops instructions, evals/cases, with `claude
+# Run the eval of Dogear's instructions, evals/cases, with `claude
 # plugin eval`, against `dogear mcp` built from here. Each case resumes a
 # session from its history.jsonl, so its prompt is the turn under test.
 # The server keeps workspace ledgers in a throwaway state directory, one
@@ -14,7 +14,7 @@
 #   herdr (the default): every rule, as inside Herdr, where the user
 #     sees the ledger, so no no-surface-reply case.
 #   plain: as in a plain terminal with no status line, where there is no
-#     Herdr rule, so no tab-loop case, and a reply says when it changed
+#     Herdr rule, so no tab-dogear case, and a reply says when it changed
 #     the ledger.
 #
 # Usage: scripts/eval.sh [claude plugin eval options...]
@@ -88,7 +88,7 @@ cp -R "$root/evals/cases" "$work/plugin/evals"
 # The case only the other place has instructions for.
 case "$place" in
   herdr) rm -r "$work/plugin/evals/no-surface-reply" ;;
-  plain) rm -r "$work/plugin/evals/tab-loop" ;;
+  plain) rm -r "$work/plugin/evals/tab-dogear" ;;
 esac
 
 # The cases are this repo's own, so their scaffold scripts may run. Every

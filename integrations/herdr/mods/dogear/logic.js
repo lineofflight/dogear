@@ -1,6 +1,6 @@
-// Pure helpers for parsing, aging, and partitioning Herdr open loops.
+// Pure helpers for parsing, aging, and partitioning Herdr dogears.
 
-export function parseLoopEntries(raw) {
+export function parseDogearEntries(raw) {
   if (!raw || typeof raw !== "string") return [];
   let parsed;
   try {
@@ -25,8 +25,8 @@ export function parseLoopEntries(raw) {
   return out;
 }
 
-export function parseLoops(raw) {
-  return parseLoopEntries(raw).map((e) => e.text);
+export function parseDogears(raw) {
+  return parseDogearEntries(raw).map((e) => e.text);
 }
 
 export function formatAge(ms) {
@@ -77,7 +77,7 @@ function formatAgentLabel(agent, terminal) {
   return terminal?.labels?.where || terminal?.name || terminal?.title || terminal?.address || "";
 }
 
-export function partitionLoops(terminalsList, agentsList, panesList, currentTerminal, optimisticMap, now = Date.now()) {
+export function partitionDogears(terminalsList, agentsList, panesList, currentTerminal, optimisticMap, now = Date.now()) {
   const agentByAddr = new Map((agentsList ?? []).map((a) => [a.address, a]));
   const paneByTerm = new Map();
   for (const p of panesList ?? []) {
@@ -96,14 +96,14 @@ export function partitionLoops(terminalsList, agentsList, panesList, currentTerm
     let entries;
     const opt = optimisticMap?.get(t.address);
     if (opt && opt.raw === raw && now < opt.until) {
-      entries = opt.entries ?? (opt.loops ?? []).map((text) => ({ text, at: null }));
+      entries = opt.entries ?? (opt.dogears ?? []).map((text) => ({ text, at: null }));
     } else {
       if (opt) optimisticMap.delete(t.address);
-      entries = parseLoopEntries(raw);
+      entries = parseDogearEntries(raw);
     }
     if (!entries.length) continue;
 
-    const loops = entries.map((e) => e.text);
+    const dogears = entries.map((e) => e.text);
     total += entries.length;
     if (t.address === currentTerminal) {
       currentRaw = raw;
@@ -128,13 +128,13 @@ export function partitionLoops(terminalsList, agentsList, panesList, currentTerm
         label: formatAgentLabel(ag, t),
         machine,
         raw,
-        loops,
+        dogears,
         entries,
       });
     }
   }
 
-  return { current, currentRaw, currentLoops: currentEntries.map((e) => e.text), currentEntries, others, total };
+  return { current, currentRaw, currentDogears: currentEntries.map((e) => e.text), currentEntries, others, total };
 }
 
 // Herdr's main layout draws its tab strip with the sheet-tabs mod. What

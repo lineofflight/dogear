@@ -1,5 +1,5 @@
 ---
-description: A recorded question is answered two turns later; its loop is closed.
+description: A recorded question is answered two turns later; its dogear is closed.
 tags: [resolution]
 max_turns: 8
 allowed_tools: [Read]

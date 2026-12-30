@@ -4,17 +4,17 @@
 //! gives its commands, so it follows the session wherever it is resumed.
 //! Inside Herdr the file is mirrored to the terminal's `herdr.dogear`
 //! label, through `hc`: Herdr's Dogear list shows the label and
-//! dismisses loops from it, and another session hands a loop over by
+//! dismisses dogears from it, and another session hands a dogear over by
 //! adding to it, so every read applies what changed on the label since
 //! the session last mirrored to it. A second label, `herdr.dogear.mirror`,
 //! says which session that was and what it left, so the next session in
 //! the terminal takes what was handed over and none of the last one's.
-//! When the session's agent goes, `dogear mcp` takes its loops off the
+//! When the session's agent goes, `dogear mcp` takes its dogears off the
 //! label, and the file keeps them.
 //!
 //! The file also names the workspace the session last ran in, so that
 //! `dogear adopt` (`adopt.rs`) finds what an ended session left there and
-//! a person at a shell sees every session's loops (`workspace.rs`), the
+//! a person at a shell sees every session's dogears (`workspace.rs`), the
 //! agent whose session it is, and the pane it ran in, under Rex, tmux or
 //! Zellij, for `dogear status` to find it by.
 //!
@@ -35,8 +35,8 @@ use std::time::{Duration, SystemTime};
 pub const LABEL: &str = "herdr.dogear";
 
 /// The label beside it that says whose ledger that is: the session that
-/// last mirrored its own there, and the loops as it left them, as
-/// `{"session":"<id>","loops":[...]}`. Only a session writes it, so
+/// last mirrored its own there, and the dogears as it left them, as
+/// `{"session":"<id>","dogears":[...]}`. Only a session writes it, so
 /// where the label differs from it, someone else added or dismissed.
 pub const MIRROR: &str = "herdr.dogear.mirror";
 
@@ -95,7 +95,7 @@ pub enum Store {
     /// An agent session's file, mirrored to the label of the Herdr
     /// terminal the session runs in, when it runs in one. `origin` is the
     /// session it was moved from, for a Claude Code background job,
-    /// whose open loops it takes on. `workspace` is the one it runs in,
+    /// whose dogears it takes on. `workspace` is the one it runs in,
     /// kept in the file for `dogear adopt` to find it by, as are the
     /// `agent` whose session it is and the `pane` it runs in, where known.
     Session {
@@ -231,11 +231,11 @@ fn hc_failed(out: &Output, fallback: String) -> Error {
 }
 
 /// A terminal's label, and the mirror beside it: the session that last
-/// mirrored its ledger there, if any, and the loops as it left them.
+/// mirrored its ledger there, if any, and the dogears as it left them.
 /// `live` is whether the terminal still runs.
 #[derive(Debug, Default)]
 pub(crate) struct Label {
-    pub(crate) loops: Vec<Entry>,
+    pub(crate) dogears: Vec<Entry>,
     pub(crate) session: Option<String>,
     pub(crate) mirrored: Vec<Entry>,
     pub(crate) live: bool,
@@ -255,9 +255,9 @@ pub(crate) fn read_label(terminal: &str) -> Result<Label, Error> {
     let label = |name| data["labels"][name].as_str().unwrap_or_default();
     let mirror: Value = serde_json::from_str(label(MIRROR)).unwrap_or_default();
     Ok(Label {
-        loops: ledger::parse(label(LABEL)),
+        dogears: ledger::parse(label(LABEL)),
         session: mirror["session"].as_str().map(String::from),
-        mirrored: ledger::from_value(&mirror["loops"]),
+        mirrored: ledger::from_value(&mirror["dogears"]),
         live: data["state"].as_str() == Some("live"),
     })
 }
@@ -268,7 +268,7 @@ pub(crate) fn read_label(terminal: &str) -> Result<Label, Error> {
 fn write_label(terminal: &str, entries: &[Entry], session: Option<&str>) -> Result<(), Error> {
     let mirror = session.map(|id| match entries {
         [] => String::new(),
-        _ => json!({ "session": id, "loops": entries }).to_string(),
+        _ => json!({ "session": id, "dogears": entries }).to_string(),
     });
     set_label(terminal, entries, mirror.as_deref())
 }
@@ -334,15 +334,15 @@ pub(crate) fn remove(file: &Path) -> Result<(), Error> {
     }
 }
 
-/// What a session's file holds: the session's id, its loops, the terminal
+/// What a session's file holds: the session's id, its dogears, the terminal
 /// they were last mirrored to, the workspace the session last ran in,
-/// which files from before `dogear adopt` lack, the session whose loops it
+/// which files from before `dogear adopt` lack, the session whose dogears it
 /// took on as a background job, if it did, and, where known, the agent
 /// whose session it is and the pane it last ran in.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub(crate) struct Saved {
     pub(crate) session: Option<String>,
-    pub(crate) loops: Vec<Entry>,
+    pub(crate) dogears: Vec<Entry>,
     pub(crate) terminal: Option<String>,
     pub(crate) workspace: Option<String>,
     adopted: Option<String>,
@@ -356,7 +356,7 @@ impl Saved {
         let text = |name: &str| data[name].as_str().map(String::from);
         Ok(Saved {
             session: text("session"),
-            loops: ledger::from_value(&data["loops"]),
+            dogears: ledger::from_value(&data["dogears"]),
             terminal: text("terminal"),
             workspace: text("workspace"),
             adopted: text("adopted"),
@@ -365,26 +365,26 @@ impl Saved {
         })
     }
 
-    /// The loops as the session `id`, whose file this is, would read them
+    /// The dogears as the session `id`, whose file this is, would read them
     /// now: with what was dismissed on `label`, that of the terminal it
     /// last mirrored to, gone, and what was handed to it there. If the
     /// label couldn't be read, or went to another session, the file
     /// stands.
     pub(crate) fn as_shown(&self, id: &str, label: Option<&Label>) -> Vec<Entry> {
         match label.filter(|label| label.session.as_deref() == Some(id)) {
-            Some(label) => ledger::merge(&self.loops, &label.mirrored, &label.loops),
-            None => self.loops.clone(),
+            Some(label) => ledger::merge(&self.dogears, &label.mirrored, &label.dogears),
+            None => self.dogears.clone(),
         }
     }
 
     /// Writes the file, and removes the files of sessions long unused.
-    /// With no loops, no file is left behind, unless it has to say whose
+    /// With no dogears, no file is left behind, unless it has to say whose
     /// it took on.
     fn write(&self, file: &Path) -> Result<(), Error> {
-        if self.loops.is_empty() && self.adopted.is_none() {
+        if self.dogears.is_empty() && self.adopted.is_none() {
             return remove(file);
         }
-        let mut data = json!({ "session": self.session, "loops": self.loops });
+        let mut data = json!({ "session": self.session, "dogears": self.dogears });
         if let Some(terminal) = &self.terminal {
             data["terminal"] = json!(terminal);
         }
@@ -416,7 +416,7 @@ impl Saved {
             return;
         };
         let untouched =
-            |label: Label| label.session.as_deref() == Some(id) && label.loops == label.mirrored;
+            |label: Label| label.session.as_deref() == Some(id) && label.dogears == label.mirrored;
         if read_label(old).is_ok_and(untouched) {
             let _ = write_label(old, &[], Some(id));
         }
@@ -457,7 +457,7 @@ impl Kept {
     /// The session's ledger, to read or change from outside the session:
     /// mirrored to the terminal whose label still shows it as this
     /// session's, and to none otherwise. What the file says of where the
-    /// session runs stays as it is, also when closing the last loop
+    /// session runs stays as it is, also when closing the last dogear
     /// removes the file and `Store::reopen` brings it back.
     pub(crate) fn store(&self) -> Store {
         let shown = |terminal: &&str| {
@@ -479,7 +479,7 @@ impl Kept {
         }
     }
 
-    /// The loops as the session would read them now, as `Saved::as_shown`
+    /// The dogears as the session would read them now, as `Saved::as_shown`
     /// has it.
     pub(crate) fn shown(&self) -> Vec<Entry> {
         let label = self.saved.terminal.as_deref().map(read_label);
@@ -544,7 +544,7 @@ fn touch(file: &Path) {
 }
 
 /// Removes the session files in `dir` unused for longer than `KEPT`:
-/// those of sessions that ended with loops open and never came back.
+/// those of sessions that ended with dogears open and never came back.
 fn sweep(dir: &Path) {
     let Ok(files) = fs::read_dir(dir) else {
         return;
@@ -565,7 +565,7 @@ impl Store {
         match (session.and_then(stated), terminal.and_then(stated)) {
             (Some(id), terminal) => {
                 let state = state_dir().ok_or_else(|| {
-                    Error::new("dogear: no home directory to keep this session's open loops in")
+                    Error::new("dogear: no home directory to keep this session's dogears in")
                 })?;
                 let file = state.join("sessions").join(format!("{}.json", safe(&id)));
                 Ok(Store::Session {
@@ -590,7 +590,7 @@ impl Store {
     /// The ledger of the workspace `dir` is in.
     pub fn workspace(dir: &Path) -> Result<Store, Error> {
         let state = state_dir().ok_or_else(|| {
-            Error::new("dogear: no home directory to keep this workspace's open loops in")
+            Error::new("dogear: no home directory to keep this workspace's dogears in")
         })?;
         let root = workspace_root(dir);
         let file = workspace_file(&state, &root);
@@ -646,7 +646,7 @@ impl Store {
             } => {
                 let saved = Saved::read(file)?;
                 let label = terminal.as_deref().map(read_label).transpose()?;
-                // A session moved from another takes on that one's loops,
+                // A session moved from another takes on that one's dogears,
                 // once, as that one would read them now, by the label in
                 // the terminal the other last mirrored to, wherever this
                 // session is. They move, so the other keeps none, and
@@ -660,7 +660,7 @@ impl Store {
                             file.with_file_name(format!("{}.json", safe(origin))),
                         )
                     });
-                let mut ours = saved.loops.clone();
+                let mut ours = saved.dogears.clone();
                 if let Some((origin, theirs)) = &origin {
                     let theirs = Saved::read(theirs)?;
                     let label = theirs
@@ -675,38 +675,38 @@ impl Store {
                     .or_else(|| saved.adopted.clone());
                 // What changed on the label since this session mirrored
                 // to it applies, and so does what changed since the
-                // session it took its loops from did: it may come to that
+                // session it took its dogears from did: it may come to that
                 // one's terminal only after taking them on. Under any
                 // other session's mirror, what that one left is its own
                 // and stays out of this ledger: only what was added
                 // since, a hand-off, joins. With no mirror, that is all
                 // of it.
-                let loops = match &label {
+                let dogears = match &label {
                     None => ours,
                     Some(label)
                         if label.session.as_deref() == Some(id)
                             || (label.session.is_some() && label.session == adopted) =>
                     {
-                        ledger::merge(&ours, &label.mirrored, &label.loops)
+                        ledger::merge(&ours, &label.mirrored, &label.dogears)
                     }
                     Some(label) => {
-                        let handed = ledger::merge(&[], &label.mirrored, &label.loops);
+                        let handed = ledger::merge(&[], &label.mirrored, &label.dogears);
                         ledger::merge(&ours, &[], &handed)
                     }
                 };
                 if let (Some(terminal), Some(label)) = (terminal, &label) {
-                    let session = (!loops.is_empty()).then_some(id.as_str());
-                    if label.loops != loops
-                        || label.mirrored != loops
+                    let session = (!dogears.is_empty()).then_some(id.as_str());
+                    if label.dogears != dogears
+                        || label.mirrored != dogears
                         || label.session.as_deref() != session
                     {
-                        write_label(terminal, &loops, Some(id))?;
+                        write_label(terminal, &dogears, Some(id))?;
                     }
                     saved.leave_for(terminal, id);
                 }
                 let now = Saved {
                     session: Some(id.clone()),
-                    loops,
+                    dogears,
                     terminal: terminal.clone().or_else(|| saved.terminal.clone()),
                     workspace: workspace.clone().or_else(|| saved.workspace.clone()),
                     adopted,
@@ -721,15 +721,15 @@ impl Store {
                 if let Some((_, theirs)) = &origin {
                     remove(theirs)?;
                 }
-                Ok(now.loops)
+                Ok(now.dogears)
             }
-            Store::Herdr { terminal } => Ok(read_label(terminal)?.loops),
-            Store::Workspace { file, .. } => Ok(ledger::from_value(&read_json(file)?["loops"])),
+            Store::Herdr { terminal } => Ok(read_label(terminal)?.dogears),
+            Store::Workspace { file, .. } => Ok(ledger::from_value(&read_json(file)?["dogears"])),
         }
     }
 
     /// The session's agent has gone from its terminal: takes the session's
-    /// loops off the label there, while the file keeps them for when it
+    /// dogears off the label there, while the file keeps them for when it
     /// is resumed. A label that went to another session since is left
     /// alone. Where the label changed since the session last wrote it,
     /// what was dismissed leaves the file too, and what was added, a
@@ -749,15 +749,15 @@ impl Store {
         if label.session.as_deref() != Some(id) {
             return Ok(());
         }
-        let handed = ledger::merge(&[], &label.mirrored, &label.loops);
-        if label.loops != label.mirrored {
+        let handed = ledger::merge(&[], &label.mirrored, &label.dogears);
+        if label.dogears != label.mirrored {
             let saved = Saved::read(file)?;
             // The label less the hand-off is what is left of the
             // session's own.
-            let kept = ledger::merge(&label.loops, &handed, &[]);
+            let kept = ledger::merge(&label.dogears, &handed, &[]);
             let now = Saved {
                 session: Some(id.clone()),
-                loops: ledger::merge(&saved.loops, &label.mirrored, &kept),
+                dogears: ledger::merge(&saved.dogears, &label.mirrored, &kept),
                 ..saved.clone()
             };
             if now != saved {
@@ -795,7 +795,7 @@ impl Store {
             *terminal = terminal.take().filter(|terminal| {
                 read_label(terminal).is_ok_and(|label| match &label.session {
                     Some(session) => session == id,
-                    None => label.loops.is_empty(),
+                    None => label.dogears.is_empty(),
                 })
             });
         }
@@ -828,7 +828,7 @@ impl Store {
                 }
                 let now = Saved {
                     session: Some(id.clone()),
-                    loops: entries.to_vec(),
+                    dogears: entries.to_vec(),
                     terminal: terminal.clone().or(saved.terminal),
                     workspace: workspace.clone().or(saved.workspace),
                     adopted: saved.adopted,
@@ -842,7 +842,7 @@ impl Store {
                 if entries.is_empty() {
                     return remove(file);
                 }
-                let data = json!({ "workspace": root.to_string_lossy(), "loops": entries });
+                let data = json!({ "workspace": root.to_string_lossy(), "dogears": entries });
                 write_json(file, &data)
             }
         }

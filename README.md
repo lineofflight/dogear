@@ -2,7 +2,7 @@
 
 Never lose a question when you change the subject.
 
-Dogear is an open loops ledger for coding agents. When a conversation pivots, the agent saves what it left behind: an unanswered question, a pending choice, an idea you parked. Once one is settled, the agent closes it.
+A dogear marks one of the open loops a conversation leaves behind: an unanswered question, a pending choice, an idea you parked. When you change the subject, your coding agent saves it to a ledger, and closes it once it's settled.
 
 You're in Claude Code, in a plain terminal:
 
@@ -69,7 +69,7 @@ Dogear never upgrades itself. Its MCP server looks for a release at most once a 
 
 The server tells the agent when to use it, so your `AGENTS.md` needs nothing. After `brew upgrade dogear`, run `dogear setup` again to update the plugin, the extension and the mod; `dogear upgrade` does that itself.
 
-`dogear doctor` prints how Dogear is installed, where you see your loops, and what each agent has.
+`dogear doctor` prints how Dogear is installed, where you see your dogears, and what each agent has.
 
 ### By hand
 
@@ -101,37 +101,37 @@ Antigravity and Pi need files from this repository: see [integrations/agy](integ
 | Pi | One per session, kept on resume | Pi's footer | `dogear setup` | 1.12.0, against a stand-in model |
 | Other stdio MCP agents | One per workspace, shared by its sessions | A line in the reply, if the agent shows its model the server's instructions | `dogear mcp` by hand | Not checked |
 
-Herdr and tmux show the count for any of them. Where nothing does, a reply that added or closed a loop ends with a line like "Dogear: 3 open."
+Herdr and tmux show the count for any of them. Where nothing does, a reply that added or closed a dogear ends with a line like "Dogear: 3 open."
 
 The instructions are tested on what an agent does, not only what it's told: 17 multi-turn cases, 3 runs each on Claude Sonnet in Claude Code. The last full runs passed 16 of 16 cases as inside Herdr and 16 of 16 as in a plain terminal; two cases apply to one place only.
 
-## Your open loops
+## Your dogears
 
 ### From a shell
 
-`dogear` lists the loops of every session in the workspace, each with its id and age, under a line saying how to resume the session. In an agent's own shell it lists that session's alone.
+`dogear` lists the dogears of every session in the workspace, each with its id and age, under a line saying how to resume the session. In an agent's own shell it lists that session's alone.
 
 ```
-dogear done c290                       # close a loop by its id
-dogear done retry                      # or by text only one loop has
+dogear done c290                       # close a dogear by its id
+dogear done retry                      # or by text only one dogear has
 dogear add "Ask about the invoice"     # add one of your own
 dogear --session 3f2a done c290        # work in one session, by the start of its id
 dogear list --json
 ```
 
-Text found in several loops closes none and lists them.
+Text found in several dogears closes none and lists them.
 
 ### On a full screen
 
-`dogear ui`, or `dogear pick`, follows changes as they happen. `/` searches, Enter copies the loop, `d` dismisses it, `u` takes that back and `q` quits. `--all` shows every workspace. `--print` prints the loop you pick instead of copying it:
+`dogear ui`, or `dogear pick`, follows changes as they happen. `/` searches, Enter copies the dogear, `d` dismisses it, `u` takes that back and `q` quits. `--all` shows every workspace. `--print` prints the dogear you pick instead of copying it:
 
 ```
-loop=$(dogear ui --print)
+picked=$(dogear ui --print)
 ```
 
 ### In a status line
 
-`dogear status` prints the count and the oldest loop's age, `3 open · 2d`, and nothing when none are open. In Claude Code or a terminal it turns amber after a day and coral after three. It counts the session it runs beside, and without one, the workspace's.
+`dogear status` prints the count and the oldest dogear's age, `3 open · 2d`, and nothing when none are open. In Claude Code or a terminal it turns amber after a day and coral after three. It counts the session it runs beside, and without one, the workspace's.
 
 Claude Code gets it from `dogear setup`. To add it to a status line script of your own, pipe the JSON the script receives to `dogear status`.
 
@@ -150,11 +150,11 @@ zellij run --floating --close-on-exit -- dogear ui
 
 ### In Rex
 
-[`integrations/rex/dogear.lua`](integrations/rex/README.md) adds an action that opens the list in a split. Enter pastes the loop into the terminal you came from, without sending it, through `dogear ui --rex-target <block>`. Rex 1.0.1 loads the action, but it hasn't been run in a live Rex yet.
+[`integrations/rex/dogear.lua`](integrations/rex/README.md) adds an action that opens the list in a split. Enter pastes the dogear into the terminal you came from, without sending it, through `dogear ui --rex-target <block>`. Rex 1.0.1 loads the action, but it hasn't been run in a live Rex yet.
 
 ### In Herdr
 
-Herdr is optional, and the best way to use Dogear. A `<n> dogears` button in the tab strip counts the focused session's loops and opens a searchable list. Enter pastes a loop into the prompt without sending it, and Cmd+Backspace or its `×` dismisses it. A ring beside each loop fills as it ages, amber after a day and coral after three.
+Herdr is optional, and the best way to use Dogear. A `<n> dogears` button in the tab strip counts the focused session's dogears and opens a searchable list. Enter pastes a dogear into the prompt without sending it, and Cmd+Backspace or its `×` dismisses it. A ring beside each dogear fills as it ages, amber after a day and coral after three.
 
 `dogear setup` installs the mod when it finds Herdr, and `dogear herdr install` installs it alone. Then open it once on each layout you use, from the command palette (`Dogear`) or a shell:
 
@@ -166,11 +166,11 @@ Bind `dogear.toggle` to open the list from the keyboard. `dogear herdr uninstall
 
 ## How it works
 
-`dogear mcp` is a small server the agent starts over stdio, with three tools: `list`, `add` and `done`. Its instructions tell the agent to record a loop when the conversation moves past it, to close it once it's settled, and never to bring back one you dismissed. Clearing the ledger is left to you, with `dogear clear`.
+`dogear mcp` is a small server the agent starts over stdio, with three tools: `list`, `add` and `done`. Its instructions tell the agent to record a dogear when the conversation moves past it, to close it once it's settled, and never to bring back one you dismissed. Clearing the ledger is left to you, with `dogear clear`.
 
-Each session has a file of its own under `~/.local/state/dogear` (or `$XDG_STATE_HOME/dogear`). Resume the session and its loops come back. A new session starts empty. A file goes when its last loop closes, or after 30 days unused. Only the release check and `dogear upgrade` use the network.
+Each session has a file of its own under `~/.local/state/dogear` (or `$XDG_STATE_HOME/dogear`). Resume the session and its dogears come back. A new session starts empty. A file goes when its last dogear closes, or after 30 days unused. Only the release check and `dogear upgrade` use the network.
 
-When a session ends for good, after a crash or a change of agent, another can adopt its loops. Each git worktree is a workspace of its own.
+When a session ends for good, after a crash or a change of agent, another can adopt its dogears. Each git worktree is a workspace of its own.
 
 ```
 dogear adopt --list       # what ended sessions left in this workspace
@@ -182,12 +182,12 @@ Outside Herdr, a session still running looks like one that ended. So there `doge
 
 ## Known gaps
 
-- After `/clear` in Claude Code, loops stay with the old session until Claude Code restarts.
+- After `/clear` in Claude Code, dogears stay with the old session until Claude Code restarts.
 - A `dogear status` that ran in the last week, in any terminal, quiets the "Dogear: 3 open." line in every agent's replies.
-- Without the `env_vars` line, Codex shows no loops in Herdr, and `dogear status` can't find its session by pane until `dogear` has run in its shell.
+- Without the `env_vars` line, Codex shows no dogears in Herdr, and `dogear status` can't find its session by pane until `dogear` has run in its shell.
 - `dogear` in the shell of a Pi started from another agent's shell uses that agent's ledger. Pi's tools use Pi's.
-- A Claude Code background job opened with `claude attach` shows its loops in no Herdr tab.
-- `dogear adopt --all` takes the loops of running sessions too, unless a Herdr tab shows them. Check `--list` first.
+- A Claude Code background job opened with `claude attach` shows its dogears in no Herdr tab.
+- `dogear adopt --all` takes the dogears of running sessions too, unless a Herdr tab shows them. Check `--list` first.
 - There is no Windows release.
 
 ## Development

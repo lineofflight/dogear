@@ -1,5 +1,5 @@
--- Dogear for Rex: an action that opens the open loops in a split beside the
--- focused terminal. Enter pastes the selected loop at that terminal's prompt,
+-- Dogear for Rex: an action that opens the dogears in a split beside the
+-- focused terminal. Enter pastes the selected dogear at that terminal's prompt,
 -- without submitting it, and closes the split.
 --
 -- Keep this file beside Rex's init.lua and load it from there:
@@ -11,10 +11,10 @@ local terminal = "com.superlogical.terminal"
 
 rex.action{
   name        = "dogear",
-  title       = "Dogear: Open Loops",
-  description = "Pick an open loop and paste it into the focused terminal.",
-  keywords    = "loops pick",
-  args        = { all = "boolean?" }, -- every workspace's loops
+  title       = "Dogear: Show",
+  description = "Pick a dogear and paste it into the focused terminal.",
+  keywords    = "dogears pick",
+  args        = { all = "boolean?" }, -- every workspace's dogears
   run         = function(ctx, args)
     local target = ctx.block_id
     if target == nil then error("dogear: no focused terminal", 0) end

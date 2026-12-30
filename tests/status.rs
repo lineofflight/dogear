@@ -1,4 +1,4 @@
-//! `dogear status`: the count and the oldest loop's age on a line, for
+//! `dogear status`: the count and the oldest dogear's age on a line, for
 //! whichever session the line is about.
 
 mod common;
@@ -31,19 +31,19 @@ fn stdout(out: &Output) -> String {
     String::from_utf8_lossy(&out.stdout).into_owned()
 }
 
-/// Writes the file of the session `id`, of the workspace, with a loop
+/// Writes the file of the session `id`, of the workspace, with a dogear
 /// added each of `ages` seconds ago, and what else `more` says of it.
 fn save(env: &Env, id: &str, ages: &[u64], more: Value) {
     let now = now();
-    let loops: Vec<Value> = ages
+    let dogears: Vec<Value> = ages
         .iter()
         .enumerate()
-        .map(|(n, age)| json!({ "t": format!("{id} loop {n}"), "at": now - age }))
+        .map(|(n, age)| json!({ "t": format!("{id} dogear {n}"), "at": now - age }))
         .collect();
     let mut file = json!({
         "session": id,
         "workspace": env.work().canonicalize().unwrap(),
-        "loops": loops,
+        "dogears": dogears,
     });
     for (name, value) in more.as_object().unwrap() {
         file[name] = value.clone();
@@ -53,7 +53,7 @@ fn save(env: &Env, id: &str, ages: &[u64], more: Value) {
     fs::write(path, file.to_string()).unwrap();
 }
 
-/// Claude Code's session with two loops, the older two days old, and
+/// Claude Code's session with two dogears, the older two days old, and
 /// Codex's with one from an hour ago.
 fn sessions() -> Env {
     let env = Env::new();
@@ -128,12 +128,12 @@ fn outside_any_session_it_counts_the_workspace_s() {
     let other = env.dir.path().join("other");
     fs::create_dir_all(&other).unwrap();
     assert_eq!(status_in(&env, &other), "");
-    // A loop of no known age counts, and gives none.
+    // A dogear of no known age counts, and gives none.
     let env = Env::new();
     fs::create_dir_all(env.state_dir()).unwrap();
     env.ok(None, &["add", "Mine"]);
     let ledger = &env.ledgers()[0];
-    let file = json!({ "workspace": env.work().canonicalize().unwrap(), "loops": ["Old one"] });
+    let file = json!({ "workspace": env.work().canonicalize().unwrap(), "dogears": ["Old one"] });
     fs::write(ledger, file.to_string()).unwrap();
     assert_eq!(plain_status(&env, &[]), "1 open\n");
 }
@@ -311,7 +311,7 @@ fn inside_herdr_it_counts_what_the_tab_shows() {
 }
 
 #[test]
-fn it_counts_a_session_s_loops_as_its_tab_shows_them_and_changes_nothing() {
+fn it_counts_a_session_s_dogears_as_its_tab_shows_them_and_changes_nothing() {
     let env = Env::new();
     env.session(CC, T, &["add", "Alpha", "Beta", "Gamma"]);
     env.dismiss_all_but("t8k", &["Beta", "Gamma"]);
