@@ -28,9 +28,22 @@ pub fn now() -> u64 {
         .unwrap_or_default()
 }
 
-/// `text` on one line, every run of whitespace one space.
+/// `text` on one line, every run of whitespace one space, and with no
+/// control characters: a loop is printed to a terminal, and anyone may
+/// have written it (an agent's call, `--terminal <id> add`, a label), an
+/// escape sequence included.
 pub fn normalize(text: &str) -> String {
-    text.split_whitespace().collect::<Vec<_>>().join(" ")
+    let shown: String = text
+        .chars()
+        .filter(|c| c.is_whitespace() || !c.is_control())
+        .collect();
+    shown.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+/// `text` without control characters, for a name read from a file or
+/// the environment that is printed to a terminal.
+pub fn printable(text: &str) -> String {
+    text.chars().filter(|c| !c.is_control()).collect()
 }
 
 /// Text compared whatever its case.
@@ -298,6 +311,28 @@ mod tests {
 
     fn tokens(tokens: &[&str]) -> Vec<String> {
         tokens.iter().map(|token| token.to_string()).collect()
+    }
+
+    #[test]
+    fn normalize_drops_what_would_steer_a_terminal() {
+        assert_eq!(
+            normalize("  Line one\n\tline\u{85}two  "),
+            "Line one line two"
+        );
+        // An escape sequence, a bell, a C1 control and a delete.
+        assert_eq!(
+            normalize("\x1b[2J\x1b]0;title\x07Pick\u{9b}31m A\x7f or B"),
+            "[2J]0;titlePick31m A or B"
+        );
+        assert_eq!(normalize("\x1b\x07"), "");
+        assert_eq!(
+            normalize("Raphaëlstraat · 日本 🙂"),
+            "Raphaëlstraat · 日本 🙂"
+        );
+        assert_eq!(printable("codex\x1b[31m\n"), "codex[31m");
+        let read = from_value(&serde_json::json!(["\x1b[31mRed", { "t": "\x07" }]));
+        assert_eq!(read.len(), 1);
+        assert_eq!(read[0].t, "[31mRed");
     }
 
     #[test]

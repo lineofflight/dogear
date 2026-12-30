@@ -140,7 +140,10 @@ pub fn session(prefix: &str) -> Result<Store, Error> {
         ))),
         1 => Ok(found.remove(0).store()),
         n => {
-            let ids: Vec<_> = found.iter().map(|kept| kept.id.as_str()).collect();
+            let ids: Vec<_> = found
+                .iter()
+                .map(|kept| ledger::printable(&kept.id))
+                .collect();
             Err(Error::new(format!(
                 "dogear: {prefix:?} matches {n} sessions: {}",
                 ids.join(", ")
@@ -180,11 +183,13 @@ pub fn header(agent: Option<&str>, id: &str, used: SystemTime, now: u64) -> Stri
         "now" => "active now".to_string(),
         age => format!("active {age} ago"),
     };
+    // Both were read from a file, and go to a terminal.
+    let (agent, id) = (agent.map(ledger::printable), ledger::printable(id));
     let mut parts = vec![
-        format!("{} {}", agent.unwrap_or("session"), short(id)),
+        format!("{} {}", agent.as_deref().unwrap_or("session"), short(&id)),
         active,
     ];
-    parts.extend(resume(agent, id));
+    parts.extend(resume(agent.as_deref(), &id));
     parts.join(" · ")
 }
 
@@ -299,7 +304,8 @@ pub fn done(groups: &mut [Group], tokens: &[String], now: u64) -> Result<Refused
                         Source::Workspace(_) => format!("{line}, in the workspace"),
                         Source::Session(kept) => {
                             let agent = kept.saved.agent.as_deref().unwrap_or("session");
-                            format!("{line}, in {agent} {}", short(&kept.id))
+                            let id = ledger::printable(&kept.id);
+                            format!("{line}, in {} {}", ledger::printable(agent), short(&id))
                         }
                     }
                 });

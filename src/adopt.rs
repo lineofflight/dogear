@@ -113,7 +113,10 @@ pub fn pick(orphans: Vec<Orphan>, prefix: &str) -> Result<Orphan, Error> {
         ))),
         1 => Ok(found.remove(0)),
         n => {
-            let ids: Vec<_> = found.iter().map(|orphan| orphan.id.as_str()).collect();
+            let ids: Vec<_> = found
+                .iter()
+                .map(|orphan| ledger::printable(&orphan.id))
+                .collect();
             Err(Error::new(format!(
                 "dogear: {prefix:?} matches {n} orphaned sessions: {}",
                 ids.join(", ")

@@ -199,6 +199,58 @@ fn a_session_of_no_known_agent_is_listed_without_a_way_to_resume_it() {
 }
 
 #[test]
+fn nothing_a_file_or_label_holds_steers_the_terminal_it_is_printed_to() {
+    let env = Env::new();
+    let work = env.work().canonicalize().unwrap();
+    // A file anyone might have written, its names and loops with escape
+    // sequences in them, and a label the same.
+    for id in ["bad-1", "bad-2"] {
+        let file = json!({
+            "session": id,
+            "agent": "\u{1b}[31mcodex\u{7}",
+            "workspace": work,
+            "loops": [{ "t": "\u{1b}[2JClear \u{9b}31mscreen\u{1b}]0;title\u{7}" }],
+        });
+        let path = env.session_path(id);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(&path, file.to_string()).unwrap();
+    }
+    env.set_label("t8k", &json!(["\u{1b}[31mRed\u{1b}[0m"]).to_string());
+    let clean = |out: &Output| {
+        let text = format!("{}{}", stdout(out), stderr(out));
+        assert!(!text.is_empty());
+        assert!(
+            !text.chars().any(|c| c.is_control() && c != '\n'),
+            "{text:?}"
+        );
+        text
+    };
+    let listed = plain(&clean(&env.run(T, &[])));
+    assert!(
+        listed.starts_with("1. [31mRed[0m\n\n[31mcodex bad-"),
+        "{listed}"
+    );
+    assert!(
+        listed.contains("  [2JClear 31mscreen]0;title\n"),
+        "{listed}"
+    );
+    // Asked for what several have, and for a session several are.
+    let out = env.run(T, &["done", "clear"]);
+    assert_eq!(out.status.code(), Some(1));
+    clean(&out);
+    clean(&env.run(None, &["--session", "bad", "list"]));
+    clean(&env.run(None, &["adopt", "--list"]));
+    clean(&env.run(None, &["adopt", "bad"]));
+    // What an agent or a person records is cleaned as it is kept.
+    let added = env.session("fresh-1", None, &["add", "\u{1b}[31mMine\u{7}"]);
+    assert_eq!(added, "1. [31mMine\n");
+    assert_eq!(
+        env.session_file("fresh-1").unwrap()["loops"][0]["t"],
+        "[31mMine"
+    );
+}
+
+#[test]
 fn inside_herdr_a_person_sees_the_tab_s_label_beside_the_sessions() {
     let env = Env::new();
     env.session(CC, T3, &["add", "Alpha", "Beta"]);
