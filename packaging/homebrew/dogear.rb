@@ -42,6 +42,6 @@ class Dogear < Formula
   end
 
   test do
-    assert_match "1. Check the formula", shell_output("#{bin}/dogear add 'Check the formula'")
+    assert_match "Check the formula", shell_output("#{bin}/dogear add 'Check the formula'")
   end
 end

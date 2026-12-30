@@ -4,14 +4,14 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Dogear</title>
-  <meta name="description" content="An open loops ledger for coding agents.">
+  <meta name="description" content="Never lose a question when you change the subject. Dogear is an open loops ledger for coding agents.">
   <meta name="color-scheme" content="light dark">
   <meta property="og:type" content="website">
   <meta property="og:title" content="Dogear">
-  <meta property="og:description" content="An open loops ledger for coding agents.">
+  <meta property="og:description" content="Never lose a question when you change the subject. An open loops ledger for coding agents.">
   <meta property="og:url" content="https://lineofflight.dev/dogear/">
   <link rel="canonical" href="https://lineofflight.dev/dogear/">
-  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%238b949e' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 10a8 8 0 1 1 8 8H4'/%3E%3Cpath d='m8 22-4-4 4-4'/%3E%3C/svg%3E">
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%238b949e' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8Z'/%3E%3Cpath d='M12 3v6a2 2 0 0 0 2 2h6'/%3E%3C/svg%3E">
   <!-- Privacy-friendly analytics by Plausible -->
   <script async src="https://plausible.io/js/pa-_tIHrhpirWMRRafUxsufj.js"></script>
   <script>
@@ -244,6 +244,73 @@
       margin-top: 4rem;
     }
 
+    .demo + .demo { margin-top: 3rem; }
+
+    /* A terminal: a Claude Code session with its status line, and
+       `dogear ui`. */
+    .term {
+      display: flex;
+      flex-direction: column;
+      gap: 0.75rem;
+      padding: 0.875rem;
+      border: 1px solid var(--line);
+      background: var(--surface);
+      font: 0.8125rem/1.55 var(--mono);
+    }
+
+    .chat {
+      display: grid;
+      gap: 0.75rem;
+    }
+
+    .chat p {
+      position: relative;
+      padding-left: 2ch;
+    }
+
+    .chat p::before {
+      content: "●";
+      content: "●" / "";
+      position: absolute;
+      left: 0;
+      color: var(--dim);
+    }
+
+    .chat .you { color: var(--muted); }
+    .chat .you::before { content: ">"; content: ">" / ""; }
+    .chat .call { color: var(--muted); }
+
+    .prompt {
+      padding: 0.25rem 0;
+      border: solid var(--line);
+      border-width: 1px 0;
+    }
+
+    .prompt::before { content: ">"; color: var(--dim); }
+    .status { color: var(--muted); }
+    .term .prompt + .status { margin-top: -0.25rem; }
+
+    .bar { white-space: pre-wrap; }
+    .bar span, .session, .keys { color: var(--muted); }
+    .keys {
+      display: flex;
+      flex-wrap: wrap;
+      column-gap: 3ch;
+      margin-top: 1.5rem;
+    }
+
+    .row {
+      display: flex;
+      gap: 2ch;
+      padding-left: 2ch;
+    }
+
+    .row span:first-child { flex: 1; }
+    .row.on { position: relative; font-weight: 700; }
+    .row.on::before { content: "›"; content: "›" / ""; position: absolute; left: 0; }
+    .row .fresh { font-weight: 400; color: var(--muted); }
+    .row .day { color: var(--amber); }
+
     /* A corner of Herdr: the tab strip with "<n> dogears" at its right, and
        the list over an empty stage under it. The stage keeps its height with
        the list closed, so nothing below moves. */
@@ -410,6 +477,10 @@
       font-size: 0.9375rem;
     }
 
+    .caption h2 {
+      margin-bottom: 0.5rem;
+      color: CanvasText;
+    }
 
     h2 {
       margin: 0;
@@ -433,6 +504,35 @@
       color: var(--muted);
       font-size: 0.9375rem;
     }
+
+    table {
+      width: 100%;
+      margin-top: 1.5rem;
+      border-collapse: collapse;
+      font-size: 0.875rem;
+      text-align: left;
+    }
+
+    th, td {
+      padding: 0.375rem 0.5rem 0.375rem 0;
+      border-bottom: 1px solid var(--line);
+      font-weight: 400;
+      vertical-align: baseline;
+    }
+
+    thead th, td { color: var(--muted); }
+
+    .scores {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 1rem 3rem;
+      margin: 0;
+    }
+
+    .scores div { display: flex; flex-direction: column-reverse; }
+    .scores dt { color: var(--muted); font-size: 0.9375rem; }
+    .scores dd { margin: 0; font: 2rem/1.2 var(--mono); }
 
     footer {
       align-items: flex-end;
@@ -464,7 +564,7 @@
 </head>
 <body>
   <svg hidden>
-    <symbol id="mark" viewBox="0 0 24 24"><path d="M4 10a8 8 0 1 1 8 8H4" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"/><path d="m8 22-4-4 4-4" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="mark" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8Z"/><path d="M12 3v6a2 2 0 0 0 2 2h6"/></symbol>
   </svg>
 
   <div class="page">
@@ -475,20 +575,61 @@
     <main>
       <section class="hero">
         <svg class="mark" width="56" height="56" stroke-width="1.4" aria-hidden="true"><use href="#mark"/></svg>
-        <h1>Open loops ledger for coding agents.</h1>
-        <p class="lede">Your agent notes what a conversation leaves open, like an unanswered question or a parked idea, and closes it once it’s settled.</p>
+        <h1>Never lose a question when you change the subject.</h1>
+        <p class="lede">Dogear is an open loops ledger for coding agents. Your agent saves what a conversation leaves behind, like an unanswered question or a parked idea, and closes it once it’s settled.</p>
 
         <div class="install">
           <div class="tabs" role="tablist" aria-label="Install with">
             <button type="button" role="tab" id="tab-curl" aria-controls="panel-curl" aria-selected="true">curl</button>
             <span aria-hidden="true">|</span>
             <button type="button" role="tab" id="tab-brew" aria-controls="panel-brew" aria-selected="false" tabindex="-1">Homebrew</button>
+            <span aria-hidden="true">|</span>
+            <button type="button" role="tab" id="tab-cargo" aria-controls="panel-cargo" aria-selected="false" tabindex="-1">Cargo</button>
           </div>
           <div class="command">
             <div class="line" role="tabpanel" id="panel-curl" aria-labelledby="tab-curl" tabindex="0"><code>curl -fsSL https://lineofflight.dev/dogear/install.sh | sh</code></div>
             <div class="line" role="tabpanel" id="panel-brew" aria-labelledby="tab-brew" tabindex="0" hidden><code>brew install lineofflight/tap/dogear</code></div>
+            <div class="line" role="tabpanel" id="panel-cargo" aria-labelledby="tab-cargo" tabindex="0" hidden><code>cargo install --git https://github.com/lineofflight/dogear</code></div>
             <button type="button" class="copy">copy</button>
           </div>
+        </div>
+      </section>
+
+      <section class="demo">
+        <div class="term">
+          <div class="chat">
+            <p class="you"><span class="sr-only">You: </span>Checkouts time out when the payment API is slow. Can you fix it?</p>
+            <p class="claude"><span class="sr-only">Claude: </span>I can add retries. Should it give up after 3 or 5?</p>
+            <p class="you"><span class="sr-only">You: </span>Hold on, the login page is throwing 500s.</p>
+            <p class="claude call"><span class="sr-only">Claude calls </span>dogear add “Checkout retry limit: 3 or 5?”</p>
+            <p class="claude"><span class="sr-only">Claude: </span>Fixed: the login handler trusted an expired session.</p>
+          </div>
+          <p class="prompt" aria-hidden="true"></p>
+          <p class="status"><span class="sr-only">Status line: </span>1 open · 18m</p>
+        </div>
+        <div class="caption">
+          <h2>You pivot. The question stays.</h2>
+          <p>Claude asks about the retry limit, and you turn to a bug. Before it starts on the bug, the agent saves the question you left. <code>dogear status</code> keeps the count and the oldest loop’s age in your status line. Where nothing shows it, the reply ends with a line like “Dogear: 1 open.”</p>
+        </div>
+      </section>
+
+      <section class="demo">
+        <div class="term">
+          <p class="bar"><b>shop</b>  <span>3 open</span></p>
+          <div class="group">
+            <p class="session">claude-code · 3f2a9c1b</p>
+            <p class="row on"><span>Checkout retry limit: 3 or 5?</span> <span class="fresh">18m</span></p>
+          </div>
+          <div class="group">
+            <p class="session">codex · 0199aaaa</p>
+            <p class="row"><span>Review the PR draft</span> <span class="fresh">4h</span></p>
+            <p class="row"><span>Rename the CLI</span> <span class="day">2d</span></p>
+          </div>
+          <p class="keys"><span>/ search</span> <span>Enter copy</span> <span>d dismiss</span> <span>u undo</span> <span>q quit</span></p>
+        </div>
+        <div class="caption">
+          <h2>Go back to it from any shell.</h2>
+          <p><code>dogear ui</code> lists what every session in the project left open, whichever agent it was in. Copy a loop, dismiss it, or take that back. Plain <code>dogear</code> prints the same list with the command that resumes each session, and <code>dogear done retry</code> closes a loop by its text.</p>
         </div>
       </section>
 
@@ -505,24 +646,24 @@
                 <span class="esc" aria-hidden="true">Esc</span>
               </label>
               <ul class="loops">
-                <li class="loop s1" title="15m · Install: Homebrew or curl?">
+                <li class="loop s1" title="18m · Checkout retry limit: 3 or 5?">
                   <svg width="13" height="13" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="5.75"/><path d="M8 2.25A5.75 5.75 0 0 1 13.75 8"/></svg>
-                  <span>Install: Homebrew or curl?</span>
-                  <span class="end"><span class="age">15m</span><button type="button" class="x" aria-label="Dismiss">×</button></span>
+                  <span>Checkout retry limit: 3 or 5?</span>
+                  <span class="end"><span class="age">18m</span><button type="button" class="x" aria-label="Dismiss">×</button></span>
                 </li>
-                <li class="loop s2" title="4h · Add Dogear to Claude Code">
+                <li class="loop s2" title="4h · Deploy the login fix to production?">
                   <svg width="13" height="13" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="5.75"/><path d="M8 2.25A5.75 5.75 0 0 1 8 13.75"/></svg>
-                  <span>Add Dogear to Claude Code</span>
+                  <span>Deploy the login fix to production?</span>
                   <span class="end"><span class="age">4h</span><button type="button" class="x" aria-label="Dismiss">×</button></span>
                 </li>
-                <li class="loop s3" title="2d · Install the Herdr mod">
+                <li class="loop s3" title="2d · Evals for the date parser">
                   <svg width="13" height="13" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="5.75"/><path d="M8 2.25A5.75 5.75 0 1 1 2.25 8"/></svg>
-                  <span>Install the Herdr mod</span>
+                  <span>Evals for the date parser</span>
                   <span class="end"><span class="age">2d</span><button type="button" class="x" aria-label="Dismiss">×</button></span>
                 </li>
-                <li class="loop s4" title="4d · That other idea that got buried">
+                <li class="loop s4" title="4d · Read the pricing page draft">
                   <svg width="13" height="13" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="5.75"/><path d="M8 2.25A5.75 5.75 0 1 1 7.99 2.25"/></svg>
-                  <span>That other idea that got buried</span>
+                  <span>Read the pricing page draft</span>
                   <span class="end"><span class="age">4d</span><button type="button" class="x" aria-label="Dismiss">×</button></span>
                 </li>
               </ul>
@@ -531,9 +672,11 @@
             </div>
           </div>
         </div>
-        <p class="caption">Dogear in Herdr, on any layout. While a session has open loops, a button beside the tabs says how many; click it for a list to search. Each ring fills as its loop waits, amber after a day and coral after three. Click a loop or press Enter to paste it into the terminal, and hover or tap to dismiss it.</p>
+        <div class="caption">
+          <h2>Better still in Herdr.</h2>
+          <p>Herdr is optional. With it, a button beside the tabs counts the focused session’s loops and opens this list. Each ring fills as its loop waits, amber after a day and coral after three. Enter pastes a loop into the prompt without sending it. Hover or tap to dismiss one.</p>
+        </div>
       </section>
-
 
       <section class="agent">
         <h2>Add it to your agents</h2>
@@ -541,7 +684,28 @@
           <div class="line" tabindex="0"><code>dogear setup</code></div>
           <button type="button" class="copy">copy</button>
         </div>
-        <p><code>dogear setup</code> adds Dogear to Claude Code, Codex, Antigravity and Pi, whichever you have, and the Herdr mod. Other agents take the server command, <code>dogear mcp</code>, which sends its own instructions and keeps a ledger per session. The <a href="https://github.com/lineofflight/dogear#readme">README</a> covers the manual setup and the CLI.</p>
+        <table>
+          <thead>
+            <tr><th scope="col">Agent</th><th scope="col">Ledger per</th><th scope="col">Count in</th><th scope="col">Checked</th></tr>
+          </thead>
+          <tbody>
+            <tr><th scope="row">Claude Code</th><td>session</td><td>status line</td><td>2.1.358</td></tr>
+            <tr><th scope="row">Codex</th><td>session</td><td>reply</td><td>0.167</td></tr>
+            <tr><th scope="row">Antigravity</th><td>conversation</td><td>reply</td><td>1.6.4</td></tr>
+            <tr><th scope="row">Pi</th><td>session</td><td>footer</td><td>1.12.0</td></tr>
+            <tr><th scope="row">Other MCP</th><td>workspace</td><td>reply</td><td>not yet</td></tr>
+          </tbody>
+        </table>
+        <p>tmux and Herdr show the count for any of them. Codex was checked with <code>codex exec</code>, and Pi against a stand-in model. Another agent that runs stdio MCP servers takes the command <code>dogear mcp</code>, and has to show its model the server’s instructions. The <a href="https://github.com/lineofflight/dogear#compatibility">README</a> has the details and the known gaps.</p>
+      </section>
+
+      <section class="agent">
+        <h2>Tested on what agents do</h2>
+        <dl class="scores">
+          <div><dt>as inside Herdr</dt><dd>16/16</dd></div>
+          <div><dt>as in a plain terminal</dt><dd>16/16</dd></div>
+        </dl>
+        <p>Each case is a conversation that pivots, parks an idea or settles a question, and checks what the agent did with the ledger. A case passes when all three runs do. The runs are Claude Sonnet in Claude Code; other agents get the same instructions but aren’t scored.</p>
       </section>
     </main>
 

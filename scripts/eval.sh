@@ -12,7 +12,7 @@
 # as one of two places, DOGEAR_EVAL_PLACE:
 #
 #   herdr (the default): every rule, as inside Herdr, where the user
-#     sees the ledger.
+#     sees the ledger, so no no-surface-reply case.
 #   plain: as in a plain terminal with no status line, where there is no
 #     Herdr rule, so no tab-loop case, and a reply says when it changed
 #     the ledger.
@@ -85,9 +85,11 @@ chmod +x "$work/plugin/bin/dogear"
 printf '{"mcpServers": {"dogear": {"command": "%s", "args": ["mcp"]}}}\n' \
   "$work/plugin/bin/dogear" >"$work/plugin/.mcp.json"
 cp -R "$root/evals/cases" "$work/plugin/evals"
-if [ "$place" = plain ]; then
-  rm -rf "$work/plugin/evals/tab-loop"
-fi
+# The case only the other place has instructions for.
+case "$place" in
+  herdr) rm -r "$work/plugin/evals/no-surface-reply" ;;
+  plain) rm -r "$work/plugin/evals/tab-loop" ;;
+esac
 
 # The cases are this repo's own, so their scaffold scripts may run. Every
 # grader is a regex or a tool count, so no judge model is needed.
