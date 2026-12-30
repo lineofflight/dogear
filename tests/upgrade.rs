@@ -35,7 +35,7 @@ const TARGETS: [&str; 4] = [
 
 /// What would move or reveal the user's files, agents or Herdr, or say
 /// where or what to install.
-const CLEARED: [&str; 15] = [
+const CLEARED: [&str; 16] = [
     "XDG_CONFIG_HOME",
     "XDG_DATA_HOME",
     "XDG_CACHE_HOME",
@@ -47,6 +47,7 @@ const CLEARED: [&str; 15] = [
     "PI_CODING_AGENT_DIR",
     "HERDR_APP_HOME",
     "HERDR_APP_BIN",
+    "REX_CONFIG",
     "HC_TERMINAL_ID",
     "DOGEAR_NO_UPDATE",
     "DOGEAR_VERSION",
@@ -106,6 +107,10 @@ exit 2"#,
 
     fn dogear(&self) -> PathBuf {
         self.path("bin/dogear")
+    }
+
+    fn rex_action(&self) -> PathBuf {
+        self.path("home/.config/rex/dogear.lua")
     }
 
     fn mod_dir(&self) -> PathBuf {
@@ -353,11 +358,13 @@ fn up_to_date_or_ahead_it_changes_nothing() {
 }
 
 #[test]
-fn a_newer_release_is_installed_and_refreshes_the_mod() {
+fn a_newer_release_is_installed_and_refreshes_the_mod_and_the_rex_action() {
     let env = Env::new();
     env.mock("herdr-app", "");
     fs::create_dir_all(env.mod_dir()).unwrap();
     fs::write(env.mod_dir().join("main.js"), "an older mod").unwrap();
+    fs::create_dir_all(env.rex_action().parent().unwrap()).unwrap();
+    fs::write(env.rex_action(), "-- an older action").unwrap();
     env.latest("v999.0.0");
     let binary = env.release("v999.0.0");
     env.set_available("v999.0.0");
@@ -373,7 +380,7 @@ fn a_newer_release_is_installed_and_refreshes_the_mod() {
     assert_eq!(fs::read_to_string(env.dogear()).unwrap(), binary);
     assert_eq!(env.names("bin"), ["dogear"], "left a staged file");
     assert!(env.names("tmp").is_empty(), "left the download");
-    // The new binary updated the mod it has built in.
+    // The new binary updated the mod and the action it has built in.
     assert_eq!(env.calls("new-dogear"), ["setup --refresh"]);
     for (name, _) in dogear::herdr::FILES {
         assert_eq!(
@@ -386,13 +393,19 @@ fn a_newer_release_is_installed_and_refreshes_the_mod() {
         env.calls("herdr-app"),
         [format!("check {}", env.mod_dir().display())]
     );
+    assert_eq!(
+        fs::read_to_string(env.rex_action()).unwrap(),
+        dogear::setup::REX_ACTION
+    );
 }
 
 #[test]
-fn a_newer_release_adds_no_mod() {
+fn a_newer_release_adds_no_mod_or_rex_action() {
     let env = Env::new();
     env.mock("herdr-app", "");
+    env.mock("rex", "");
     fs::create_dir_all(env.path("home/.config/herdr-app")).unwrap();
+    fs::create_dir_all(env.rex_action().parent().unwrap()).unwrap();
     env.latest("v999.0.0");
     env.release("v999.0.0");
     let out = env.upgrade();
@@ -400,6 +413,7 @@ fn a_newer_release_adds_no_mod() {
     assert_eq!(env.calls("new-dogear"), ["setup --refresh"]);
     assert!(!env.mod_dir().exists());
     assert!(env.calls("herdr-app").is_empty());
+    assert!(!env.rex_action().exists());
 }
 
 #[test]

@@ -27,7 +27,7 @@ const XDG: [&str; 5] = [
 
 /// What the user's own terminal and agents would say of where a command
 /// runs, how it prints and where their config is.
-const AMBIENT: [&str; 8] = [
+const AMBIENT: [&str; 9] = [
     "REX_BLOCK",
     "TMUX_PANE",
     "ZELLIJ_PANE_ID",
@@ -36,6 +36,7 @@ const AMBIENT: [&str; 8] = [
     "CLAUDE_CONFIG_DIR",
     "CODEX_HOME",
     "PI_CODING_AGENT_DIR",
+    "REX_CONFIG",
 ];
 
 /// `text` with each dogear's id and age taken off its line: `1. [a3f1]
