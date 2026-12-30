@@ -74,6 +74,8 @@ codex 0199aaaa · active 2d ago · codex resume 0199aaaa-1111-7000-8000-00000000
 
 Each loop has a short id. `dogear done a3f1` closes that one, in whichever session has it, and so does text found in it, as long as only one loop has it: `dogear done retry`. Text found in several closes none of them and lists them instead. `--session 3f2a` before a command, the start of a session's id, works in that session's ledger: `dogear --session 3f2a add "Check the logs"`. `dogear list --json` prints the same loops as JSON.
 
+`dogear ui`, or `dogear pick`, shows them on a full screen that follows changes as they happen. Arrows or `j` and `k` move, `/` searches, Enter copies the loop, `d` dismisses it, `u` takes that back and `q` quits. `--all` shows every workspace's and `--session 3f2a` one session's. `--print` prints the loop you pick to stdout instead of copying it, for a script: `loop=$(dogear ui --print)`.
+
 ## Status line
 
 `dogear status` prints the count and the oldest loop's age, `3 open · 2d`, and nothing when none are open, so it fits a status line or prompt. It finds the session by what it is given: `--session`, Claude Code's status line input, an agent's shell, or the Rex block, tmux pane or Zellij pane the session runs in. With none of those it counts the workspace's.
@@ -97,6 +99,10 @@ herdr-app do mod.open '{"name":"dogear"}'
 Or open `Dogear` from the command palette (Cmd+Shift+P on macOS, Ctrl+Shift+P on Linux). Run either command again after upgrading Dogear, and `dogear herdr uninstall` to remove the mod.
 
 A `<n> dogears` button at the top right, beside Files and Changes, counts the focused session's open loops. Click it for a searchable list: Enter pastes a loop into the prompt without sending it, and Cmd+Backspace or its `×` dismisses it. Each loop's ring fills as it waits, turning amber after a day and coral after three. Bind `dogear.toggle` to a key to open the list from the keyboard.
+
+## Rex
+
+`integrations/rex/dogear.lua` adds an action that opens `dogear ui` in a split and pastes the loop you pick into the terminal you came from, without sending it. See [its README](integrations/rex/README.md).
 
 ## How it works
 

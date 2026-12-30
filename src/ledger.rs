@@ -47,7 +47,7 @@ pub fn printable(text: &str) -> String {
 }
 
 /// Text compared whatever its case.
-fn fold(text: &str) -> String {
+pub(crate) fn fold(text: &str) -> String {
     text.to_lowercase()
 }
 

@@ -1,8 +1,8 @@
 //! The `dogear` command line, as the Python prototype had it, plus an
 //! agent session's own ledger, every session's in the workspace for a
-//! person at a shell, `dogear adopt`, `dogear status`, `dogear doctor`,
-//! `dogear instructions`, `dogear mcp`, `dogear setup`, `dogear upgrade`
-//! and `dogear herdr`.
+//! person at a shell, `dogear ui`, `dogear adopt`, `dogear status`,
+//! `dogear doctor`, `dogear instructions`, `dogear mcp`, `dogear setup`,
+//! `dogear upgrade` and `dogear herdr`.
 
 use dogear::adopt::{self, Orphan};
 use dogear::job;
@@ -12,7 +12,7 @@ use dogear::workspace;
 use std::io::{IsTerminal, Write};
 use std::process::ExitCode;
 
-const USAGE: &str = "Usage: dogear [--terminal <id> | --session <id-prefix>] [list [--json] | add <text>... | done <idx-id-or-match>... | clear | adopt [--list | --all | <id-prefix>] | adopt --drop [--all | <id-prefix>] | status [--json] [--session <id>] [--color=auto|always|never] | instructions | doctor | mcp | setup | upgrade [--check] | herdr install | herdr uninstall]";
+const USAGE: &str = "Usage: dogear [--terminal <id> | --session <id-prefix>] [list [--json] | add <text>... | done <idx-id-or-match>... | clear | ui [--all] [--session <id-prefix>] [--print | --rex-target <block>] | adopt [--list | --all | <id-prefix>] | adopt --drop [--all | <id-prefix>] | status [--json] [--session <id>] [--color=auto|always|never] | instructions | doctor | mcp | setup | upgrade [--check] | herdr install | herdr uninstall]";
 
 const HELP: &str = "
 Commands:
@@ -22,6 +22,12 @@ Commands:
   add <text>...              Record each text as a loop
   done <idx-id-or-match>...  Close loops by number, by id, or by text only one contains
   clear                      Close them all
+  ui                         Browse the loops of this workspace's sessions, to
+                             search, copy, dismiss and undo; also `dogear pick`
+  ui --all                   Those of every workspace
+  ui --session <id-prefix>   Those of one session
+  ui --print                 Print the loop picked and exit, rather than copy it
+  ui --rex-target <block>    Paste it into that Rex block and exit
   adopt <id-prefix>          Take on the loops of the ended session whose id starts so
   adopt                      Inside Herdr, those of the last session to end here
   adopt --all                Take on those of every ended session
@@ -333,6 +339,24 @@ fn run(argv: &[String]) -> u8 {
         args.extend(session.map(|id| format!("--session={id}")));
         return match dogear::status::run(&args) {
             Some(()) => 0,
+            None => usage(),
+        };
+    }
+
+    if cmd == "ui" || cmd == "pick" {
+        if args.iter().any(|arg| arg == "-h" || arg == "--help") {
+            print(&format!("{USAGE}\n{HELP}"));
+            return 0;
+        }
+        // It shows a person every session's loops, not one terminal's.
+        if terminal.is_some() {
+            return usage();
+        }
+        return match dogear::ui::Options::parse(args, session) {
+            Some(options) => match dogear::ui::run(options) {
+                Ok(()) => 0,
+                Err(e) => failed(e),
+            },
             None => usage(),
         };
     }

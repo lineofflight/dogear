@@ -424,6 +424,7 @@ impl Saved {
 }
 
 /// A session's file, as it is kept.
+#[derive(Debug, Clone)]
 pub(crate) struct Kept {
     /// The session's id.
     pub(crate) id: String,
@@ -434,10 +435,30 @@ pub(crate) struct Kept {
 }
 
 impl Kept {
+    /// What `file` keeps, if it is a session's.
+    pub(crate) fn read(file: PathBuf) -> Option<Kept> {
+        if file.extension()? != "json" {
+            return None;
+        }
+        let used = fs::metadata(&file).and_then(|meta| meta.modified()).ok()?;
+        let saved = Saved::read(&file).ok()?;
+        let id = saved
+            .session
+            .clone()
+            .or_else(|| Some(file.file_stem()?.to_str()?.to_string()))?;
+        Some(Kept {
+            id,
+            file,
+            used,
+            saved,
+        })
+    }
+
     /// The session's ledger, to read or change from outside the session:
     /// mirrored to the terminal whose label still shows it as this
     /// session's, and to none otherwise. What the file says of where the
-    /// session runs stays as it is.
+    /// session runs stays as it is, also when closing the last loop
+    /// removes the file and `Store::reopen` brings it back.
     pub(crate) fn store(&self) -> Store {
         let shown = |terminal: &&str| {
             read_label(terminal).is_ok_and(|label| label.session.as_ref() == Some(&self.id))
@@ -451,10 +472,10 @@ impl Kept {
                 .as_deref()
                 .filter(shown)
                 .map(String::from),
-            workspace: None,
+            workspace: self.saved.workspace.clone(),
             origin: None,
-            agent: None,
-            pane: None,
+            agent: self.saved.agent.clone(),
+            pane: self.saved.pane.clone(),
         }
     }
 
@@ -488,27 +509,31 @@ pub(crate) fn sessions() -> Vec<Kept> {
         .into_iter()
         .flatten()
         .flatten()
-        .filter_map(|entry| {
-            let file = entry.path();
-            if file.extension()? != "json" {
-                return None;
-            }
-            let used = entry.metadata().and_then(|meta| meta.modified()).ok()?;
-            let saved = Saved::read(&file).ok()?;
-            let id = saved
-                .session
-                .clone()
-                .or_else(|| Some(file.file_stem()?.to_str()?.to_string()))?;
-            Some(Kept {
-                id,
-                file,
-                used,
-                saved,
-            })
-        })
+        .filter_map(|entry| Kept::read(entry.path()))
         .collect();
     kept.sort_by(|a, b| (b.used, &a.id).cmp(&(a.used, &b.id)));
     kept
+}
+
+/// Every workspace's file, by the workspace's path.
+pub(crate) fn workspaces() -> Vec<Store> {
+    let files = state_dir().and_then(|dir| fs::read_dir(dir).ok());
+    let mut found: Vec<(PathBuf, PathBuf)> = files
+        .into_iter()
+        .flatten()
+        .flatten()
+        .map(|entry| entry.path())
+        .filter(|file| file.extension().is_some_and(|ext| ext == "json"))
+        .filter_map(|file| {
+            let root = read_json(&file).ok()?["workspace"].as_str()?.into();
+            Some((root, file))
+        })
+        .collect();
+    found.sort();
+    found
+        .into_iter()
+        .map(|(root, file)| Store::Workspace { root, file })
+        .collect()
 }
 
 /// Marks `file` as used now, so `sweep` keeps it.
@@ -748,6 +773,39 @@ impl Store {
     pub fn clear(&self) -> Result<(), Error> {
         self.load()?;
         self.save(&[])
+    }
+
+    /// Closes `closed`, those still open. Whether any was.
+    pub(crate) fn close(&self, closed: &[Entry]) -> Result<bool, Error> {
+        let entries = self.load()?;
+        let left = ledger::merge(&entries, closed, &[]);
+        if left == entries {
+            return Ok(false);
+        }
+        self.save(&left)?;
+        Ok(true)
+    }
+
+    /// Takes back `entry`, closed here a moment ago, as it was and at its
+    /// place `at`, unless its text is open again. A session's label takes
+    /// it too, but not one that went to another session since.
+    pub(crate) fn reopen(&self, entry: &Entry, at: usize) -> Result<(), Error> {
+        let mut store = self.clone();
+        if let Store::Session { id, terminal, .. } = &mut store {
+            *terminal = terminal.take().filter(|terminal| {
+                read_label(terminal).is_ok_and(|label| match &label.session {
+                    Some(session) => session == id,
+                    None => label.loops.is_empty(),
+                })
+            });
+        }
+        let mut entries = store.load()?;
+        let text = ledger::fold(&entry.t);
+        if entries.iter().all(|open| ledger::fold(&open.t) != text) {
+            entries.insert(at.min(entries.len()), entry.clone());
+            store.save(&entries)?;
+        }
+        Ok(())
     }
 
     /// Replaces the entries with `entries`. None leaves no label, and no
