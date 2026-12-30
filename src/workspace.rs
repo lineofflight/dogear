@@ -13,9 +13,11 @@
 use crate::ledger::{self, Entry};
 use crate::store::{self, Error, Kept, Store};
 use serde::Serialize;
+use std::path::Path;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 /// Where a group's loops are kept.
+#[derive(Debug, Clone)]
 enum Source {
     /// The command's own ledger.
     Own(Store),
@@ -25,6 +27,7 @@ enum Source {
 }
 
 /// The loops of one ledger: the command's own, or a session's.
+#[derive(Debug, Clone)]
 pub struct Group {
     source: Source,
     pub loops: Vec<Entry>,
@@ -38,20 +41,69 @@ impl Group {
         }
     }
 
-    /// Closes `closed` where the group's loops are kept, a session's
-    /// label with them where it still shows them.
-    fn close(&self, closed: &[Entry]) -> Result<(), Error> {
-        let store = match &self.source {
+    /// The loops of the session `kept`.
+    pub(crate) fn of(kept: Kept) -> Group {
+        Group {
+            loops: kept.shown(),
+            source: Source::Session(kept),
+        }
+    }
+
+    /// Where the group's loops are kept, to change them there: a
+    /// session's label with its file, where it still shows them.
+    pub(crate) fn store(&self) -> Store {
+        match &self.source {
             Source::Own(store) | Source::Workspace(store) => store.clone(),
             Source::Session(kept) => kept.store(),
-        };
-        let entries = store.load()?;
-        let left = ledger::merge(&entries, closed, &[]);
-        if left != entries {
-            store.save(&left)?;
         }
-        Ok(())
     }
+
+    /// What tells the group from any other, however often it is read.
+    pub(crate) fn key(&self) -> String {
+        match &self.source {
+            Source::Session(kept) => format!("session:{}", kept.id),
+            Source::Own(store) | Source::Workspace(store) => match store {
+                Store::Session { id, .. } => format!("session:{id}"),
+                Store::Herdr { terminal } => format!("terminal:{terminal}"),
+                Store::Workspace { file, .. } => format!("workspace:{}", file.display()),
+            },
+        }
+    }
+
+    /// The group in a few words, as `claude-code · 3f2a9c1b`, with the
+    /// folder of its workspace when `placed`.
+    pub(crate) fn title(&self, placed: bool) -> String {
+        let (mut title, workspace) = match &self.source {
+            Source::Session(kept) => {
+                let agent = kept.saved.agent.as_deref().unwrap_or("session");
+                (
+                    format!("{agent} · {}", short(&kept.id)),
+                    kept.saved.workspace.clone(),
+                )
+            }
+            Source::Own(store) | Source::Workspace(store) => match store {
+                Store::Session { id, workspace, .. } => {
+                    (format!("session · {}", short(id)), workspace.clone())
+                }
+                Store::Herdr { terminal } => (format!("terminal · {terminal}"), None),
+                Store::Workspace { root, .. } => (
+                    "workspace".into(),
+                    Some(root.to_string_lossy().into_owned()),
+                ),
+            },
+        };
+        if let Some(workspace) = workspace.filter(|_| placed) {
+            title += &format!(" · {}", folder(&workspace));
+        }
+        ledger::printable(&title)
+    }
+}
+
+/// The name of the folder a workspace's path ends in, or the path itself
+/// for one that has none.
+pub(crate) fn folder(workspace: &str) -> String {
+    let name = Path::new(workspace).file_name();
+    ledger::printable(&name.map_or(workspace.into(), |name| name.to_string_lossy()))
 }
 
 /// `own`, the command's ledger, first, then the workspace's file where
@@ -64,6 +116,12 @@ impl Group {
 /// over there since included, which the session takes on at its next
 /// read.
 pub fn groups(own: &Store) -> Result<Vec<Group>, Error> {
+    gather(own, false)
+}
+
+/// `groups`, or, for `all`, `own` with every workspace's file and every
+/// session's, wherever it ran.
+pub(crate) fn gather(own: &Store, all: bool) -> Result<Vec<Group>, Error> {
     let (terminal, workspace) = match own {
         Store::Herdr { terminal } => (Some(terminal.clone()), store::current_workspace()),
         Store::Workspace { root, .. } => (None, Some(root.to_string_lossy().into_owned())),
@@ -74,16 +132,14 @@ pub fn groups(own: &Store) -> Result<Vec<Group>, Error> {
         } => (terminal.clone(), workspace.clone()),
     };
     let here = |kept: &Kept| match &kept.saved.workspace {
+        _ if all => true,
         Some(_) => kept.saved.workspace == workspace,
         None => terminal.is_some() && kept.saved.terminal == terminal,
     };
     let sessions: Vec<Group> = store::sessions()
         .into_iter()
         .filter(|kept| here(kept) && !matches!(own, Store::Session { id, .. } if *id == kept.id))
-        .map(|kept| Group {
-            loops: kept.shown(),
-            source: Source::Session(kept),
-        })
+        .map(Group::of)
         .filter(|group| !group.loops.is_empty())
         .collect();
 
@@ -107,11 +163,16 @@ pub fn groups(own: &Store) -> Result<Vec<Group>, Error> {
         loops,
     }];
     // Inside Herdr, what a person left in the workspace outside it.
-    let file = match own {
-        Store::Herdr { .. } => std::env::current_dir().ok(),
-        _ => None,
+    let files = match own {
+        _ if all => store::workspaces(),
+        Store::Herdr { .. } => std::env::current_dir()
+            .ok()
+            .and_then(|dir| Store::workspace(&dir).ok())
+            .into_iter()
+            .collect(),
+        _ => Vec::new(),
     };
-    if let Some(file) = file.and_then(|dir| Store::workspace(&dir).ok()) {
+    for file in files.into_iter().filter(|file| file != own) {
         groups.push(Group {
             loops: file.load()?,
             source: Source::Workspace(file),
@@ -125,20 +186,27 @@ pub fn groups(own: &Store) -> Result<Vec<Group>, Error> {
 /// ran, else the one in this workspace whose id starts so. Only a session
 /// with a file can be found, one with loops open.
 pub fn session(prefix: &str) -> Result<Store, Error> {
+    find(prefix, false).map(|kept| kept.store())
+}
+
+/// The session `session` names, or, for `all`, the one among every
+/// workspace's.
+pub(crate) fn find(prefix: &str, all: bool) -> Result<Kept, Error> {
     let workspace = store::current_workspace();
     let mut found: Vec<Kept> = store::sessions()
         .into_iter()
-        .filter(|kept| kept.id == prefix || kept.saved.workspace == workspace)
+        .filter(|kept| all || kept.id == prefix || kept.saved.workspace == workspace)
         .filter(|kept| kept.id.starts_with(prefix))
         .collect();
     if let Some(whole) = found.iter().position(|kept| kept.id == prefix) {
-        return Ok(found.swap_remove(whole).store());
+        return Ok(found.swap_remove(whole));
     }
     match found.len() {
         0 => Err(Error::new(format!(
-            "dogear: no session with open loops here starts with {prefix:?}"
+            "dogear: no session with open loops{} starts with {prefix:?}",
+            if all { "" } else { " here" }
         ))),
-        1 => Ok(found.remove(0).store()),
+        1 => Ok(found.remove(0)),
         n => {
             let ids: Vec<_> = found
                 .iter()
@@ -324,7 +392,7 @@ pub fn done(groups: &mut [Group], tokens: &[String], now: u64) -> Result<Refused
             .map(|e| group.loops[e].clone())
             .collect();
         if !gone.is_empty() {
-            group.close(&gone)?;
+            group.store().close(&gone)?;
             group.loops = ledger::merge(&group.loops, &gone, &[]);
         }
     }

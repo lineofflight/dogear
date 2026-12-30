@@ -39,8 +39,8 @@ const HOUR: u64 = 60 * 60;
 const DAY: u64 = 24 * 60 * 60;
 
 /// The colors of Herdr's rings: a day old, and three.
-const AMBER: &str = "\x1b[38;5;214m";
-const CORAL: &str = "\x1b[38;5;209m";
+const AMBER: u8 = 214;
+const CORAL: u8 = 209;
 const RESET: &str = "\x1b[0m";
 
 /// How long a status line's JSON is waited for on a stdin that stays
@@ -207,8 +207,9 @@ fn text(loops: &[Entry], now: u64) -> String {
     }
 }
 
-/// The color for loops whose oldest is `age` seconds old, if any.
-fn color(age: u64) -> Option<&'static str> {
+/// The color, of a terminal's 256, for loops whose oldest is `age`
+/// seconds old, if any.
+pub(crate) fn color(age: u64) -> Option<u8> {
     match age {
         age if age >= 3 * DAY => Some(CORAL),
         age if age >= DAY => Some(AMBER),
@@ -271,7 +272,7 @@ pub fn run(args: &[String]) -> Option<()> {
             .and_then(|at| color(now.saturating_sub(at)))
             .filter(|_| on);
         out = match color {
-            Some(color) => format!("{color}{text}{RESET}\n"),
+            Some(color) => format!("\x1b[38;5;{color}m{text}{RESET}\n"),
             None => format!("{text}\n"),
         };
     }
