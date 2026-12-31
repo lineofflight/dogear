@@ -4,17 +4,16 @@
 //!
 //! `App` is all of what it does without a terminal: the dogears, what is
 //! selected and typed, and what a key comes to. A dismissal goes through
-//! the dogear's own `Store`, so a session's Herdr label follows. `run` puts
-//! it on the screen, drawn to `/dev/tty` so that stdout stays free for
-//! `--print`, and reads the ledgers again every half second in a thread,
-//! as each may ask Herdr for a label.
+//! the dogear's own `Store`. `run` puts it on the screen, drawn to
+//! `/dev/tty` so that stdout stays free for `--print`, and reads the
+//! ledgers again every half second in a thread.
 
 use crate::ledger::{self, Entry};
+use crate::setup;
 use crate::setup::on_path;
 use crate::status;
 use crate::store::{self, Error, Store};
 use crate::workspace::{self, Group};
-use crate::{job, setup};
 use crossterm::event::{self, Event, KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
 use crossterm::terminal::{
     EnterAlternateScreen, LeaveAlternateScreen, disable_raw_mode, enable_raw_mode,
@@ -689,9 +688,7 @@ pub fn run(options: Options) -> Result<(), Error> {
         }
         None => {
             // As a person sees it, also in an agent's shell.
-            let session = store::session_from_env();
-            let place = job::place(session.as_deref(), store::terminal_from_env());
-            let own = Store::open(None, place.terminal)?;
+            let own = Store::open(None)?;
             let all = options.all;
             (Scope::Groups { own, all }, current)
         }

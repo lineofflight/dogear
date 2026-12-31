@@ -2,7 +2,8 @@
 //! runtime files to Herdr's home and checks them with `herdr-app`, and
 //! `dogear herdr uninstall` removes them. `dogear setup` installs it the
 //! same way when Herdr is here, and `dogear setup --refresh` updates it
-//! when installed. None reads a ledger or calls `hc`.
+//! when installed. None reads a ledger: the mod asks `dogear` for the
+//! dogears each time it opens.
 
 use crate::setup::{Mode, Outcome, on_path, same_files, say};
 use std::io::ErrorKind;
@@ -66,10 +67,10 @@ pub fn install() -> Result<(), String> {
         say("herdr-app not found, so the mod was not checked.");
     }
     say(&format!("Installed the Dogear mod to {}.", dir.display()));
-    say(r#"Open it once on each layout you use: herdr-app do mod.open '{"name":"dogear"}'"#);
     say(
-        "(or Dogear in the command palette, Cmd+Shift+P on macOS, Ctrl+Shift+P on Linux). It comes back with that layout from then on.",
+        r#"Open it with "Dogear: Show" in the command palette (Cmd+Shift+P on macOS, Ctrl+Shift+P on Linux),"#,
     );
+    say(r#"or bind a key in keys.json: "cmd-shift-o": "mod.open:dogear""#);
     Ok(())
 }
 

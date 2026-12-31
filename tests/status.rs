@@ -10,7 +10,6 @@ use std::io::Write;
 use std::process::{Command, Output, Stdio};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-const T: Option<&str> = Some("t8k");
 const DAY: u64 = 24 * 60 * 60;
 
 const CC: &str = "3f2a9c1b-0000-4000-8000-000000000001";
@@ -88,9 +87,9 @@ fn status(mut command: Command, args: &[&str], stdin: Option<&str>) -> String {
     stdout(&out)
 }
 
-/// The same as a person in the workspace runs it, outside Herdr.
+/// The same as a person in the workspace runs it.
 fn plain_status(env: &Env, args: &[&str]) -> String {
-    status(env.command(None, &env.work()), args, None)
+    status(env.command(&env.work()), args, None)
 }
 
 fn json_status(env: &Env, args: &[&str]) -> Value {
@@ -115,7 +114,7 @@ fn nothing_open_prints_nothing_but_json() {
 #[test]
 fn outside_any_session_it_counts_the_workspace_s() {
     let env = sessions();
-    env.ok(None, &["add", "Mine"]);
+    env.ok(&["add", "Mine"]);
     assert_eq!(plain_status(&env, &[]), "4 open · 2d\n");
     let status = json_status(&env, &[]);
     assert_eq!(status["open"], 4);
@@ -131,7 +130,7 @@ fn outside_any_session_it_counts_the_workspace_s() {
     // A dogear of no known age counts, and gives none.
     let env = Env::new();
     fs::create_dir_all(env.state_dir()).unwrap();
-    env.ok(None, &["add", "Mine"]);
+    env.ok(&["add", "Mine"]);
     let ledger = &env.ledgers()[0];
     let file = json!({ "workspace": env.work().canonicalize().unwrap(), "dogears": ["Old one"] });
     fs::write(ledger, file.to_string()).unwrap();
@@ -139,7 +138,7 @@ fn outside_any_session_it_counts_the_workspace_s() {
 }
 
 fn status_in(env: &Env, dir: &std::path::Path) -> String {
-    status(env.command(None, dir), &[], None)
+    status(env.command(dir), &[], None)
 }
 
 #[test]
@@ -154,7 +153,7 @@ fn a_session_named_is_the_one_counted() {
     assert_eq!(plain_status(&env, &["--session", "0199"]), "1 open · 1h\n");
     let before = status(
         {
-            let mut command = env.command(None, &env.work());
+            let mut command = env.command(&env.work());
             command.args(["--session", "3f2a"]);
             command
         },
@@ -171,7 +170,7 @@ fn a_session_named_is_the_one_counted() {
 fn claude_code_s_status_line_names_the_session_on_stdin() {
     let env = sessions();
     let line = |input: &Value| {
-        let command = env.command(None, &env.dir.path().join("home"));
+        let command = env.command(&env.dir.path().join("home"));
         status(command, &[], Some(&input.to_string()))
     };
     // As Claude Code gives it: the session, and where it works.
@@ -192,7 +191,7 @@ fn claude_code_s_status_line_names_the_session_on_stdin() {
         ""
     );
     // The session on stdin wins over the one in the environment.
-    let mut command = env.command(None, &env.work());
+    let mut command = env.command(&env.work());
     command.env("CLAUDE_CODE_SESSION_ID", CC);
     assert_eq!(
         status(command, &[], Some(&input.to_string())),
@@ -208,7 +207,7 @@ fn claude_code_s_status_line_names_the_session_on_stdin() {
     assert_eq!(line(&json!({})), "");
     // What is no JSON object is no status line's.
     for input in ["", "not json", "[1]", "3"] {
-        let command = env.command(None, &env.work());
+        let command = env.command(&env.work());
         assert_eq!(
             status(command, &[], Some(input)),
             "3 open · 2d\n",
@@ -225,7 +224,7 @@ fn an_agent_s_shell_counts_its_session_s() {
         ("CODEX_THREAD_ID", CX, "1 open · 1h\n"),
         ("PI_SESSION_ID", "fresh-1", ""),
     ] {
-        let mut command = env.command(None, &env.work());
+        let mut command = env.command(&env.work());
         command.env(var, id);
         assert_eq!(status(command, &[], None), line, "{var}");
     }
@@ -242,15 +241,17 @@ fn a_pane_shows_the_session_last_seen_in_it() {
         &[60, 120, 4 * DAY],
         json!({ "pane": "rex:b7" }),
     );
+    save(&env, "herdr-1", &[60, 3600], json!({ "pane": "herdr:t8k" }));
     let pane = |vars: &[(&str, &str)], args: &[&str]| {
         // Wherever the bar that asks runs.
-        let mut command = env.command(None, &env.dir.path().join("home"));
+        let mut command = env.command(&env.dir.path().join("home"));
         command.envs(vars.iter().copied());
         status(command, args, None)
     };
     assert_eq!(pane(&[("TMUX_PANE", "%3")], &[]), "1 open · 1m\n");
     assert_eq!(pane(&[("ZELLIJ_PANE_ID", "4")], &[]), "2 open · 2m\n");
     assert_eq!(pane(&[("REX_BLOCK", "b7")], &[]), "3 open · 4d\n");
+    assert_eq!(pane(&[("HC_TERMINAL_ID", "t8k")], &[]), "2 open · 1h\n");
     let found: Value = serde_json::from_str(&pane(&[("TMUX_PANE", "%3")], &["--json"])).unwrap();
     assert_eq!(found["scope"], "pane");
     assert_eq!(found["session"], "tmux-1");
@@ -277,7 +278,7 @@ fn a_session_s_file_names_the_pane_its_shell_runs_in() {
     let env = Env::new();
     let run = |pane: &str, id: &str| {
         let out = env
-            .command(None, &env.work())
+            .command(&env.work())
             .env("TMUX_PANE", pane)
             .env("CLAUDE_CODE_SESSION_ID", id)
             .args(["add", "Mine"])
@@ -287,7 +288,7 @@ fn a_session_s_file_names_the_pane_its_shell_runs_in() {
     };
     run("%3", CC);
     assert_eq!(env.session_file(CC).unwrap()["pane"], "tmux:%3");
-    let mut command = env.command(None, &env.work());
+    let mut command = env.command(&env.work());
     command.env("TMUX_PANE", "%3");
     assert_eq!(status(command, &[], None), "1 open · now\n");
     // Resumed in another pane, it is found there.
@@ -296,26 +297,33 @@ fn a_session_s_file_names_the_pane_its_shell_runs_in() {
 }
 
 #[test]
-fn inside_herdr_it_counts_what_the_tab_shows() {
+fn inside_herdr_a_terminal_is_a_pane_as_any_other() {
     let env = sessions();
-    let label = json!([{ "t": "Handed", "at": now() - 5 * DAY }, "Old one"]);
-    env.set_label("t8k", &label.to_string());
-    let tab = || status(env.command(T, &env.work()), &["--color=never"], None);
-    assert_eq!(tab(), "2 open · 5d\n");
-    let found = status(env.command(T, &env.work()), &["--json"], None);
-    let found: Value = serde_json::from_str(&found).unwrap();
-    assert_eq!(found["scope"], "terminal");
-    // A tab that can't be read shows the workspace's.
-    let gone = status(env.command(Some("gone"), &env.work()), &[], None);
-    assert_eq!(gone, "3 open · 2d\n");
+    let herdr = |terminal: &str, session: Option<&str>, args: &[&str]| {
+        let mut command = env.command(&env.work());
+        command.env("HC_TERMINAL_ID", terminal);
+        command.envs(session.map(|id| ("CLAUDE_CODE_SESSION_ID", id)));
+        command.args(args).output().map(|out| stdout(&out)).unwrap()
+    };
+    // An agent's shell there leaves the terminal in its session's file,
+    herdr("t8k", Some("herdr-1"), &["add", "Mine"]);
+    assert_eq!(env.session_file("herdr-1").unwrap()["pane"], "herdr:t8k");
+    // which a prompt or bar in that terminal finds the session by.
+    let found: Value = serde_json::from_str(&herdr("t8k", None, &["status", "--json"])).unwrap();
+    assert_eq!(found["scope"], "pane");
+    assert_eq!(found["session"], "herdr-1");
+    assert_eq!(found["open"], 1);
+    // Another terminal, where no session ran, shows the workspace's.
+    let found: Value = serde_json::from_str(&herdr("t9v", None, &["status", "--json"])).unwrap();
+    assert_eq!(found["scope"], "workspace");
+    assert_eq!(found["open"], 4);
 }
 
 #[test]
-fn it_counts_a_session_s_dogears_as_its_tab_shows_them_and_changes_nothing() {
+fn it_changes_nothing_however_often_it_runs() {
     let env = Env::new();
-    env.session(CC, T, &["add", "Alpha", "Beta", "Gamma"]);
-    env.dismiss_all_but("t8k", &["Beta", "Gamma"]);
-    let (file, state) = (env.session_file(CC), env.state());
+    env.session(CC, &["add", "Alpha", "Beta"]);
+    let file = env.session_file(CC);
     let used = fs::metadata(env.session_path(CC))
         .unwrap()
         .modified()
@@ -323,7 +331,6 @@ fn it_counts_a_session_s_dogears_as_its_tab_shows_them_and_changes_nothing() {
     assert_eq!(plain_status(&env, &["--session", CC]), "2 open · now\n");
     assert_eq!(plain_status(&env, &[]), "2 open · now\n");
     assert_eq!(env.session_file(CC), file);
-    assert_eq!(env.state(), state);
     let after = fs::metadata(env.session_path(CC))
         .unwrap()
         .modified()
@@ -357,7 +364,7 @@ fn a_day_old_is_amber_and_three_coral_where_color_shows() {
         assert_eq!(plain_status(&env, &["--color=auto"]), plain);
     }
     // NO_COLOR holds wherever color would show by itself.
-    let mut command = env.command(None, &env.work());
+    let mut command = env.command(&env.work());
     command.env("NO_COLOR", "1");
     let line = status(command, &[], Some(&json!({ "session_id": CC }).to_string()));
     assert_eq!(line, "2 open · 3d\n");
@@ -368,7 +375,7 @@ fn each_run_leaves_the_time_unless_the_agent_shows_the_count_itself() {
     let env = Env::new();
     let seen = env.state_dir().join("status-seen");
     // An integration with a surface of its own speaks for its agent alone.
-    let mut command = env.command(None, &env.work());
+    let mut command = env.command(&env.work());
     command.env("DOGEAR_SURFACE", "1");
     status(command, &[], None);
     assert!(!seen.exists());
@@ -394,7 +401,7 @@ fn each_run_leaves_the_time_unless_the_agent_shows_the_count_itself() {
 fn a_stdin_left_open_and_silent_is_not_waited_for() {
     let env = sessions();
     let mut child = env
-        .command(None, &env.work())
+        .command(&env.work())
         .arg("status")
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())

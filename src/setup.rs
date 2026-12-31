@@ -41,10 +41,9 @@ macro_rules! agy_file {
 /// for its README: a rule alone, as the server is registered beside it.
 pub const AGY_FILES: [(&str, &str); 2] = [agy_file!("plugin.json"), agy_file!("rules/AGENTS.md")];
 
-/// The server in Codex's config: the Herdr terminal passed on, so the
-/// mirror works, and the pane, so `dogear status` finds the session
-/// there, and the tools approved, which `codex exec` otherwise refuses to
-/// call.
+/// The server in Codex's config: the pane passed on, so `dogear status`
+/// finds the session there, and the tools approved, which `codex exec`
+/// otherwise refuses to call.
 pub const CODEX_TABLE: &str = r#"[mcp_servers.dogear]
 command = "dogear"
 args = ["mcp"]
@@ -77,7 +76,7 @@ const TARGETS: [Target; 6] = [
     (
         "Herdr",
         || herdr::setup(Mode::Setup),
-        r#"; open it once on each layout you use: herdr-app do mod.open '{"name":"dogear"}'"#,
+        r#"; open it with "Dogear: Show" in the command palette, or bind a key in keys.json: "cmd-shift-o": "mod.open:dogear""#,
     ),
     (
         "Rex",

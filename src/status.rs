@@ -1,14 +1,13 @@
 //! `dogear status`: how many dogears are open and how old the oldest is,
 //! on one line, as `3 open · 2d`, for a status line, a prompt or a bar to
-//! show. Nothing at all with none open. It only reads: no file is touched
-//! and no label rewritten, however often it runs.
+//! show. Nothing at all with none open. It only reads: no file is
+//! touched, however often it runs.
 //!
 //! Whose dogears, by the first of these that says: `--session`; the JSON an
 //! agent's status line gives on stdin, as Claude Code's does, with the
 //! session in `session_id`; the session id an agent gives its shell
-//! commands; the session last seen in this pane, under Rex, tmux or
-//! Zellij, or the label of this Herdr terminal; else every session in the
-//! workspace.
+//! commands; the session last seen in this pane, under Herdr, Rex, tmux
+//! or Zellij; else every session in the workspace.
 //!
 //! Each run leaves the time in `status-seen` in the state directory. To
 //! `dogear mcp` that says the user has somewhere to see the count, so its
@@ -38,7 +37,7 @@ const HOUR: u64 = 60 * 60;
 
 const DAY: u64 = 24 * 60 * 60;
 
-/// The colors of Herdr's rings: a day old, and three.
+/// The colors of the Herdr list's rings: a day old, and three.
 const AMBER: u8 = 214;
 const CORAL: u8 = 209;
 const RESET: &str = "\x1b[0m";
@@ -67,7 +66,7 @@ impl Color {
 
 /// Whose dogears were counted.
 struct Found {
-    /// How they were found: `session`, `pane`, `terminal` or `workspace`.
+    /// How they were found: `session`, `pane` or `workspace`.
     scope: &'static str,
     session: Option<String>,
     dogears: Vec<Entry>,
@@ -85,11 +84,11 @@ pub fn seen() -> Option<u64> {
 }
 
 /// Whether the user has somewhere to see their dogears besides the
-/// agent's replies: Herdr, an integration that says so, or a status line
-/// that ran in the last week.
+/// agent's replies: an integration that says so, or a status line that
+/// ran in the last week.
 pub fn ambient() -> bool {
     let recent = |seen: u64| ledger::now().saturating_sub(seen) < WEEK;
-    store::terminal_from_env().is_some() || declared() || seen().is_some_and(recent)
+    declared() || seen().is_some_and(recent)
 }
 
 /// Leaves the time in `SEEN`, unless it is there from the last hour.
@@ -141,8 +140,8 @@ fn named(id: &str) -> Option<Kept> {
 fn of_session(id: String, kept: Option<Kept>) -> Found {
     Found {
         scope: "session",
-        dogears: kept.as_ref().map(Kept::shown).unwrap_or_default(),
-        session: Some(kept.map_or(id, |kept| kept.id)),
+        session: Some(kept.as_ref().map_or(id, |kept| kept.id.clone())),
+        dogears: kept.map(|kept| kept.saved.dogears).unwrap_or_default(),
     }
 }
 
@@ -170,17 +169,8 @@ fn find(session: Option<String>, piped: Option<&Value>) -> Found {
     {
         return Found {
             scope: "pane",
-            dogears: kept.shown(),
             session: Some(kept.id),
-        };
-    }
-    if let Some(terminal) = store::terminal_from_env()
-        && let Ok(label) = store::read_label(&terminal)
-    {
-        return Found {
-            scope: "terminal",
-            session: label.session,
-            dogears: label.dogears,
+            dogears: kept.saved.dogears,
         };
     }
     // The workspace the status line says it shows, else this one.

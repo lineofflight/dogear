@@ -47,7 +47,8 @@ const AGENT_HOMES: [&str; 6] = [
 ];
 
 /// What names a pane, a surface or a color, which a test sets itself.
-const PANES: [&str; 5] = [
+const PANES: [&str; 6] = [
+    "HC_TERMINAL_ID",
     "REX_BLOCK",
     "TMUX_PANE",
     "ZELLIJ_PANE_ID",
@@ -175,7 +176,6 @@ impl Env {
             "failing-claude",
             "echo 'Error: config is locked' >&2\nexit 1",
         );
-        env.mock("hc", "exit 1");
         env
     }
 
@@ -305,9 +305,7 @@ impl Env {
                 format!("{}:/usr/bin:/bin", self.path("bin").display()),
             )
             .env("TMPDIR", self.path("tmp"))
-            .env("HC_BIN", self.path("mocks").join("hc"))
             .env("DOGEAR_NO_UPDATE", "1")
-            .env_remove("HC_TERMINAL_ID")
             .env_remove("CLAUDE_JOB_DIR");
         for var in XDG
             .iter()
@@ -364,7 +362,7 @@ fn snapshot(dir: &Path) -> BTreeMap<PathBuf, Vec<u8>> {
     files
 }
 
-const HERDR_SET_UP: &str = r#"Herdr: set up; open it once on each layout you use: herdr-app do mod.open '{"name":"dogear"}'"#;
+const HERDR_SET_UP: &str = r#"Herdr: set up; open it with "Dogear: Show" in the command palette, or bind a key in keys.json: "cmd-shift-o": "mod.open:dogear""#;
 
 const REX_SET_UP: &str = r#"Rex: set up; add require("dogear") and rex.bind("shift+cmd+o", "dogear") to init.lua, then run: rex config reload"#;
 
@@ -687,7 +685,6 @@ fn doctor_says_how_each_agent_is_set_up_and_changes_nothing() {
         "Claude Code: server registered, status line set\nCodex: server registered\nAntigravity: server registered, plugin enabled\nPi: extension installed\nHerdr: mod installed\nRex: action installed, not loaded in init.lua\n"
     );
     assert_eq!(snapshot(&env.home()), before);
-    assert!(env.calls("hc").is_empty());
 
     // What an upgrade of the binary alone leaves behind, and what gets
     // in the way.
@@ -768,18 +765,24 @@ fn doctor_says_what_this_install_is_and_where_it_stands() {
             .ends_with("Rex: action not installed, block b7\n")
     );
 
-    // Inside Herdr, the tab is where dogears show, and Herdr isn't asked.
+    // Herdr's terminal is a pane as any other: it changes neither whose
+    // dogears a command reads nor where the user sees them.
+    let plain = report(&mut env.dogear(&["doctor"]));
     let text = report(env.dogear(&["doctor"]).env("HC_TERMINAL_ID", "t8k"));
-    assert!(text.contains("\nterminal: Herdr t8k\n"), "{text}");
-    assert!(
-        text.contains("\nscope: every session in this workspace, and terminal t8k's label\n"),
-        "{text}"
+    assert_eq!(
+        text,
+        plain.replace("\nterminal: plain\n", "\nterminal: Herdr t8k\n")
     );
     assert!(
-        text.contains("\nsurface: Herdr, a status line, last run just now"),
+        text.contains("\nsurface: a status line, last run just now"),
         "{text}"
     );
-    assert!(env.calls("hc").is_empty());
+    let text = report(
+        env.dogear(&["doctor"])
+            .env("HC_TERMINAL_ID", " t8k ")
+            .env("TMUX_PANE", "%3"),
+    );
+    assert!(text.contains("\nterminal: Herdr t8k, tmux %3\n"), "{text}");
 
     let out = env.dogear(&["doctor", "now"]).output().unwrap();
     assert_eq!(out.status.code(), Some(2));
@@ -1399,7 +1402,7 @@ fn a_refresh_says_what_failed() {
 }
 
 #[test]
-fn setup_never_touches_ledgers_or_hc() {
+fn setup_never_touches_ledgers() {
     let env = Env::with(&["claude", "codex", "agy", "pi", "herdr-app", "rex"]);
     let out = env
         .command(&[])
@@ -1408,7 +1411,6 @@ fn setup_never_touches_ledgers_or_hc() {
         .output()
         .unwrap();
     assert!(out.status.success(), "{}", stderr(&out));
-    assert!(env.calls("hc").is_empty(), "{:?}", env.calls("hc"));
     assert!(!env.home().join(".local").exists());
 }
 

@@ -11,9 +11,6 @@ use std::fs;
 use std::process::Output;
 use std::time::{Duration, SystemTime};
 
-const T: Option<&str> = Some("t8k");
-const T3: Option<&str> = Some("rig/t3");
-
 /// A Claude Code session, and a Codex one.
 const CC: &str = "3f2a9c1b-0000-4000-8000-000000000001";
 const CX: &str = "0199aaaa-1111-7000-8000-000000000002";
@@ -26,10 +23,10 @@ fn stderr(out: &Output) -> String {
     String::from_utf8_lossy(&out.stderr).into_owned()
 }
 
-/// `dogear` as the Codex session `id` runs it, outside Herdr.
+/// `dogear` as the Codex session `id` runs it.
 fn codex(env: &Env, id: &str, args: &[&str]) -> String {
     let out = env
-        .command(None, &env.work())
+        .command(&env.work())
         .env("CODEX_THREAD_ID", id)
         .args(args)
         .output()
@@ -84,9 +81,9 @@ fn header(agent: &str, id: &str, when: &str, resume: &str) -> String {
 /// session's one, the Codex session the longer unused.
 fn workspace() -> Env {
     let env = Env::new();
-    env.session(CC, None, &["add", "Decide retry limit", "Review PR draft"]);
+    env.session(CC, &["add", "Decide retry limit", "Review PR draft"]);
     codex(&env, CX, &["add", "Rename the CLI"]);
-    env.ok(None, &["add", "Pick a name"]);
+    env.ok(&["add", "Pick a name"]);
     age(&env, CC, 18);
     age(&env, CX, 2 * 24 * 60);
     env
@@ -97,7 +94,7 @@ fn a_person_sees_every_session_s_dogears_under_its_session_the_last_used_first()
     let env = workspace();
     let (cc, cx) = (ids(&env, CC), ids(&env, CX));
     let used = age(&env, CC, 18);
-    let own: Value = serde_json::from_str(&env.ok(None, &["list", "--json"])).unwrap();
+    let own: Value = serde_json::from_str(&env.ok(&["list", "--json"])).unwrap();
     let expected = format!(
         "1. [{}] Pick a name (now)\n\n{}  [{}] Decide retry limit (now)\n  [{}] Review PR draft (now)\n\n{}  [{}] Rename the CLI (now)\n",
         own[0]["id"].as_str().unwrap(),
@@ -108,24 +105,24 @@ fn a_person_sees_every_session_s_dogears_under_its_session_the_last_used_first()
         cx[0],
     );
     for args in [&[][..], &["list"]] {
-        let out = env.run(None, args);
+        let out = env.run(args);
         assert_eq!(out.status.code(), Some(0));
         assert_eq!(stdout(&out), expected);
         assert_eq!(stderr(&out), "");
     }
     // From anywhere in the workspace, and nowhere else.
-    let sub = env.command(None, &env.work().join("sub")).output().unwrap();
+    let sub = env.command(&env.work().join("sub")).output().unwrap();
     assert_eq!(stdout(&sub), expected);
     let other = env.dir.path().join("other");
     fs::create_dir_all(&other).unwrap();
-    assert_eq!(stdout(&env.command(None, &other).output().unwrap()), "");
+    assert_eq!(stdout(&env.command(&other).output().unwrap()), "");
     // Looking is no use of a session's file.
     let modified = fs::metadata(env.session_path(CC)).unwrap().modified();
     assert_eq!(modified.unwrap(), used);
 
     // A session's own shell sees its own, numbered, and no other's.
     assert_eq!(
-        env.session(CC, None, &["list"]),
+        env.session(CC, &["list"]),
         "1. Decide retry limit\n2. Review PR draft\n"
     );
     assert_eq!(codex(&env, CX, &[]), "1. Rename the CLI\n");
@@ -134,7 +131,7 @@ fn a_person_sees_every_session_s_dogears_under_its_session_the_last_used_first()
 #[test]
 fn json_names_each_dogear_s_session_agent_and_how_to_resume_it() {
     let env = workspace();
-    let listed: Value = serde_json::from_str(&env.ok(None, &["list", "--json"])).unwrap();
+    let listed: Value = serde_json::from_str(&env.ok(&["list", "--json"])).unwrap();
     let (cc, cx) = (ids(&env, CC), ids(&env, CX));
     let at = |n: usize| listed[n]["at"].clone();
     assert!(at(0).is_u64() && at(3).is_u64());
@@ -157,7 +154,7 @@ fn json_names_each_dogear_s_session_agent_and_how_to_resume_it() {
         ])
     );
     // A session's own shell prints its dogears alone, as they are kept.
-    let own: Value = serde_json::from_str(&env.session(CC, None, &["list", "--json"])).unwrap();
+    let own: Value = serde_json::from_str(&env.session(CC, &["list", "--json"])).unwrap();
     assert_eq!(own, env.session_file(CC).unwrap()["dogears"]);
 }
 
@@ -170,10 +167,7 @@ fn a_session_of_no_known_agent_is_listed_without_a_way_to_resume_it() {
     fs::create_dir_all(path.parent().unwrap()).unwrap();
     fs::write(&path, file.to_string()).unwrap();
     age(&env, "old-1", 4 * 60);
-    assert_eq!(
-        env.ok(None, &[]),
-        "session old-1 · active 4h ago\n  Alpha\n"
-    );
+    assert_eq!(env.ok(&[]), "session old-1 · active 4h ago\n  Alpha\n");
     // Pi and Antigravity say how, too.
     for (var, agent, resume) in [
         ("PI_SESSION_ID", "pi", "pi --session"),
@@ -185,25 +179,25 @@ fn a_session_of_no_known_agent_is_listed_without_a_way_to_resume_it() {
     ] {
         let env = Env::new();
         let added = env
-            .command(None, &env.work())
+            .command(&env.work())
             .env(var, "s-1")
             .args(["add", "Mine"])
             .output()
             .unwrap();
         assert!(added.status.success());
         assert_eq!(
-            env.ok(None, &[]),
+            env.ok(&[]),
             format!("{agent} s-1 · active now · {resume} s-1\n  Mine\n")
         );
     }
 }
 
 #[test]
-fn nothing_a_file_or_label_holds_steers_the_terminal_it_is_printed_to() {
+fn nothing_a_file_holds_steers_the_terminal_it_is_printed_to() {
     let env = Env::new();
     let work = env.work().canonicalize().unwrap();
-    // A file anyone might have written, its names and dogears with escape
-    // sequences in them, and a label the same.
+    // Files anyone might have written, their names and dogears with escape
+    // sequences in them, the workspace's own the same.
     for id in ["bad-1", "bad-2"] {
         let file = json!({
             "session": id,
@@ -215,7 +209,9 @@ fn nothing_a_file_or_label_holds_steers_the_terminal_it_is_printed_to() {
         fs::create_dir_all(path.parent().unwrap()).unwrap();
         fs::write(&path, file.to_string()).unwrap();
     }
-    env.set_label("t8k", &json!(["\u{1b}[31mRed\u{1b}[0m"]).to_string());
+    env.ok(&["add", "Seed"]);
+    let own = json!({ "workspace": work, "dogears": ["\u{1b}[31mRed\u{1b}[0m"] });
+    fs::write(&env.ledgers()[0], own.to_string()).unwrap();
     let clean = |out: &Output| {
         let text = format!("{}{}", stdout(out), stderr(out));
         assert!(!text.is_empty());
@@ -225,7 +221,7 @@ fn nothing_a_file_or_label_holds_steers_the_terminal_it_is_printed_to() {
         );
         text
     };
-    let listed = plain(&clean(&env.run(T, &[])));
+    let listed = plain(&clean(&env.run(&[])));
     assert!(
         listed.starts_with("1. [31mRed[0m\n\n[31mcodex bad-"),
         "{listed}"
@@ -235,14 +231,14 @@ fn nothing_a_file_or_label_holds_steers_the_terminal_it_is_printed_to() {
         "{listed}"
     );
     // Asked for what several have, and for a session several are.
-    let out = env.run(T, &["done", "clear"]);
+    let out = env.run(&["done", "clear"]);
     assert_eq!(out.status.code(), Some(1));
     clean(&out);
-    clean(&env.run(None, &["--session", "bad", "list"]));
-    clean(&env.run(None, &["adopt", "--list"]));
-    clean(&env.run(None, &["adopt", "bad"]));
+    clean(&env.run(&["--session", "bad", "list"]));
+    clean(&env.run(&["adopt", "--list"]));
+    clean(&env.run(&["adopt", "bad"]));
     // What an agent or a person records is cleaned as it is kept.
-    let added = env.session("fresh-1", None, &["add", "\u{1b}[31mMine\u{7}"]);
+    let added = env.session("fresh-1", &["add", "\u{1b}[31mMine\u{7}"]);
     assert_eq!(added, "1. [31mMine\n");
     assert_eq!(
         env.session_file("fresh-1").unwrap()["dogears"][0]["t"],
@@ -251,39 +247,15 @@ fn nothing_a_file_or_label_holds_steers_the_terminal_it_is_printed_to() {
 }
 
 #[test]
-fn inside_herdr_a_person_sees_the_tab_s_label_beside_the_sessions() {
-    let env = Env::new();
-    env.session(CC, T3, &["add", "Alpha", "Beta"]);
-    env.ok(T, &["add", "On this tab"]);
-    let listed = format!(
-        "1. On this tab\n\n{}  Beta\n",
-        header("claude-code", CC, "active now", "claude --resume")
-    );
-    // What was dismissed on the session's tab is gone here too.
-    env.dismiss_all_but("rig/t3", &["Beta"]);
-    assert_eq!(env.ok(T, &[]), listed);
-    // Its file is as it was: only the session takes a dismissal in.
-    assert_eq!(texts(&env, CC), ["Alpha", "Beta"]);
-}
-
-#[test]
-fn a_tab_that_shows_a_session_s_dogears_lists_them_once() {
-    let env = Env::new();
-    // A session that crashed here: its dogears are still on the label.
-    env.session(CC, T, &["add", "Alpha", "Beta"]);
-    let session = format!(
-        "{}  Alpha\n  Beta\n",
-        header("claude-code", CC, "active now", "claude --resume")
-    );
-    assert_eq!(env.ok(T, &[]), session);
-    // What was handed to the tab since is the session's to take on.
-    env.ok(T3, &["--terminal", "t8k", "add", "Handed"]);
-    assert_eq!(env.ok(T, &[]), format!("{session}  Handed\n"));
-    // Closed from here, it leaves the label, and the session's stay.
-    assert_eq!(env.ok(T, &["done", "handed"]), session);
-    assert_eq!(env.label_texts("t8k"), ["Alpha", "Beta"]);
-    assert_eq!(env.mirror("t8k").unwrap()["session"], CC);
-    assert_eq!(texts(&env, CC), ["Alpha", "Beta"]);
+fn inside_herdr_a_person_sees_what_they_see_anywhere() {
+    let env = workspace();
+    let herdr = env
+        .command(&env.work())
+        .env("HC_TERMINAL_ID", "t8k")
+        .output()
+        .unwrap();
+    assert_eq!(stdout(&herdr), stdout(&env.run(&[])));
+    assert!(stdout(&herdr).contains("Decide retry limit"));
 }
 
 #[test]
@@ -291,7 +263,7 @@ fn done_closes_a_dogear_in_the_session_that_has_it() {
     let env = workspace();
     let cc = ids(&env, CC);
     // By its id, and by text found in it alone, each in its own session.
-    let out = env.run(None, &["done", &cc[0], "rename"]);
+    let out = env.run(&["done", &cc[0], "rename"]);
     assert_eq!(out.status.code(), Some(0));
     assert_eq!(stderr(&out), "");
     assert_eq!(texts(&env, CC), ["Review PR draft"]);
@@ -304,30 +276,13 @@ fn done_closes_a_dogear_in_the_session_that_has_it() {
         )
     );
     // A number counts in the person's own ledger, never a session's.
-    let out = env.run(None, &["done", "2", "1"]);
+    let out = env.run(&["done", "2", "1"]);
     assert_eq!(out.status.code(), Some(0));
     assert_eq!(stderr(&out), "dogear: no dogear matches \"2\"\n");
     assert!(env.ledgers().is_empty());
     assert_eq!(texts(&env, CC), ["Review PR draft"]);
     // What was there keeps the session's agent, workspace and pane.
     assert_eq!(env.session_file(CC).unwrap()["agent"], "claude-code");
-}
-
-#[test]
-fn done_updates_the_tab_of_a_session_still_shown() {
-    let env = Env::new();
-    env.session(CC, T3, &["add", "Alpha", "Beta"]);
-    // From a plain shell, and from another tab.
-    assert_eq!(env.run(None, &["done", "alpha"]).status.code(), Some(0));
-    assert_eq!(env.label_texts("rig/t3"), ["Beta"]);
-    let mirror = env.mirror("rig/t3").unwrap();
-    assert_eq!(mirror["session"], CC);
-    assert_eq!(mirror["dogears"], env.session_file(CC).unwrap()["dogears"]);
-    assert_eq!(env.ok(T, &["done", "beta"]), "");
-    assert_eq!(env.label("rig/t3"), None);
-    assert_eq!(env.mirror("rig/t3"), None);
-    assert_eq!(env.session_file(CC), None);
-    assert_eq!(env.label("t8k"), None);
 }
 
 #[test]
@@ -339,10 +294,10 @@ fn done_closes_nothing_that_several_sessions_have() {
     let before = [env.session_file(CC), env.session_file(CX)];
     // Text found in two sessions' dogears, and an id two dogears share: the
     // person's own and Codex's have the same text, so the same id.
-    let own: Value = serde_json::from_str(&env.ok(None, &["list", "--json"])).unwrap();
+    let own: Value = serde_json::from_str(&env.ok(&["list", "--json"])).unwrap();
     let shared = own[0]["id"].as_str().unwrap();
     assert_eq!(cx[2], shared);
-    let out = env.run(None, &["done", "review", shared, "nowhere"]);
+    let out = env.run(&["done", "review", shared, "nowhere"]);
     assert_eq!(out.status.code(), Some(1));
     assert_eq!(
         stderr(&out),
@@ -360,7 +315,7 @@ fn done_closes_nothing_that_several_sessions_have() {
     assert_eq!([env.session_file(CC), env.session_file(CX)], before);
     assert_eq!(env.ledgers().len(), 1);
     // Naming the session says which.
-    let out = env.run(None, &["--session", "0199", "done", shared]);
+    let out = env.run(&["--session", "0199", "done", shared]);
     assert_eq!(out.status.code(), Some(0), "{}", stderr(&out));
     assert_eq!(texts(&env, CX), ["Rename the CLI", "Review PR copy"]);
     assert_eq!(env.ledgers().len(), 1);
@@ -370,7 +325,7 @@ fn done_closes_nothing_that_several_sessions_have() {
 fn a_session_s_own_shell_closes_only_its_own() {
     let env = workspace();
     let out = env
-        .command(None, &env.work())
+        .command(&env.work())
         .env("CLAUDE_CODE_SESSION_ID", CC)
         .args(["done", "rename", "pick"])
         .output()
@@ -392,7 +347,7 @@ fn a_session_named_is_the_one_to_list_add_close_and_clear_in() {
         &["--session=3f2a9c1b"],
         &["--session", CC],
     ] {
-        let out = env.run(None, &[flag, &["list"][..]].concat());
+        let out = env.run(&[flag, &["list"][..]].concat());
         assert_eq!(
             plain(&stdout(&out)),
             "1. Decide retry limit\n2. Review PR draft\n",
@@ -401,7 +356,7 @@ fn a_session_named_is_the_one_to_list_add_close_and_clear_in() {
     }
     let used = age(&env, CC, 18);
     assert_eq!(
-        env.ok(None, &["--session", "3f2a", "add", "Handed over"]),
+        env.ok(&["--session", "3f2a", "add", "Handed over"]),
         "1. Decide retry limit\n2. Review PR draft\n3. Handed over\n"
     );
     assert!(
@@ -412,7 +367,7 @@ fn a_session_named_is_the_one_to_list_add_close_and_clear_in() {
             > used
     );
     assert_eq!(
-        env.ok(None, &["--session", "3f2a", "done", "1", "handed"]),
+        env.ok(&["--session", "3f2a", "done", "1", "handed"]),
         "1. Review PR draft\n"
     );
     // Its file still says whose it is and where it ran.
@@ -426,7 +381,7 @@ fn a_session_named_is_the_one_to_list_add_close_and_clear_in() {
             .to_string_lossy()
             .as_ref()
     );
-    assert_eq!(env.ok(None, &["--session", "3f2a", "clear"]), "");
+    assert_eq!(env.ok(&["--session", "3f2a", "clear"]), "");
     assert_eq!(env.session_file(CC), None);
     // The others are as they were.
     assert_eq!(texts(&env, CX), ["Rename the CLI"]);
@@ -438,7 +393,7 @@ fn a_session_named_must_be_one_and_only_one() {
     let env = workspace();
     codex(&env, "0199bbbb-2222", &["add", "Another"]);
     let failed = |args: &[&str]| {
-        let out = env.run(None, args);
+        let out = env.run(args);
         assert_eq!(out.status.code(), Some(1), "{args:?}");
         assert_eq!(stdout(&out), "");
         stderr(&out)
@@ -453,15 +408,12 @@ fn a_session_named_must_be_one_and_only_one() {
     );
     // A whole id is never ambiguous, and names a session wherever it ran.
     codex(&env, "0199", &["add", "Short one"]);
-    assert_eq!(
-        env.ok(None, &["--session", "0199", "list"]),
-        "1. Short one\n"
-    );
+    assert_eq!(env.ok(&["--session", "0199", "list"]), "1. Short one\n");
     let other = env.dir.path().join("other");
     fs::create_dir_all(&other).unwrap();
     let run = |id: &str| {
         let out = env
-            .command(None, &other)
+            .command(&other)
             .args(["--session", id, "list"])
             .output()
             .unwrap();
@@ -469,18 +421,4 @@ fn a_session_named_must_be_one_and_only_one() {
     };
     assert_eq!(run(CX), (Some(0), "1. Rename the CLI\n".into()));
     assert_eq!(run("0199aaaa"), (Some(1), String::new()));
-}
-
-#[test]
-fn a_session_named_that_a_tab_still_shows_keeps_its_tab_in_step() {
-    let env = Env::new();
-    env.session(CC, T3, &["add", "Alpha"]);
-    env.ok(None, &["--session", "3f2a", "add", "Handed over"]);
-    assert_eq!(env.label_texts("rig/t3"), ["Alpha", "Handed over"]);
-    assert_eq!(env.mirror("rig/t3").unwrap()["session"], CC);
-    // A tab that went to another session since is left alone.
-    env.session("other", T3, &["add", "Other's"]);
-    env.ok(None, &["--session", "3f2a", "done", "alpha"]);
-    assert_eq!(texts(&env, CC), ["Handed over"]);
-    assert_eq!(env.label_texts("rig/t3"), ["Other's"]);
 }

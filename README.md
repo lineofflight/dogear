@@ -65,7 +65,7 @@ Dogear never upgrades itself. Its MCP server looks for a release at most once a 
 - Codex: the MCP server, with its tools approved
 - Antigravity: the MCP server, and a plugin that points the model at its instructions
 - Pi: an extension that runs the server and shows the count in the footer
-- Herdr: the mod
+- Herdr: a mod that opens the list (see [In Herdr](#in-herdr))
 - Rex: an action that opens the list, which your `init.lua` then loads (see [In Rex](#in-rex))
 
 The server tells the agent when to use it, so your `AGENTS.md` needs nothing. After `brew upgrade dogear`, run `dogear setup` again to update the plugin, the extension, the mod and the action; `dogear upgrade` does that itself.
@@ -102,9 +102,9 @@ Antigravity and Pi need files from this repository: see [integrations/agy](integ
 | Pi | One per session, kept on resume | Pi's footer | `dogear setup` | 1.12.0, against a stand-in model |
 | Other stdio MCP agents | One per workspace, shared by its sessions | A line in the reply, if the agent shows its model the server's instructions | `dogear mcp` by hand | Not checked |
 
-Herdr and tmux show the count for any of them. Where nothing does, a reply that added or closed a dogear ends with a line like "Dogear: 3 open."
+tmux shows the count for any of them. Where nothing does, a reply that added or closed a dogear ends with a line like "Dogear: 3 open."
 
-The instructions are tested on what an agent does, not only what it's told: 18 multi-turn cases, 3 runs each on Claude Sonnet in Claude Code. The last full runs passed 17 of 17 cases as inside Herdr and 17 of 17 as in a plain terminal; two cases apply to one place only.
+The instructions are tested on what an agent does, not only what it's told: 17 multi-turn cases, 3 runs each on Claude Sonnet in Claude Code. The last full runs passed 16 of 16 cases with the ledger in sight and 17 of 17 as in a plain terminal; one case applies to a plain terminal only.
 
 ## Your dogears
 
@@ -149,6 +149,20 @@ Zellij, in a floating pane (not checked against a running Zellij):
 zellij run --floating --close-on-exit -- dogear ui
 ```
 
+Herdr and Rex each open the list over the terminal you're in, from a key, and paste the dogear you pick into its prompt.
+
+### In Herdr
+
+A mod opens the list in a popup, from the command palette (`Dogear: Show`) or a key. It lists the dogears of the focused terminal's workspace, each session's under its agent and id. Type to search. Enter pastes a dogear into the prompt without sending it, Cmd+Backspace or its `×` dismisses it, and Cmd+Z takes that back. A ring beside each dogear fills as it ages, amber after a day and coral after three.
+
+`dogear setup` installs the mod when it finds Herdr, and `dogear herdr install` installs it alone. To open it from the keyboard, bind a key in Herdr's `keys.json`:
+
+```json
+"cmd-shift-o": "mod.open:dogear"
+```
+
+`dogear herdr uninstall` removes the mod.
+
 ### In Rex
 
 A `dogear` action opens the list in a floating layer (`rex.session.new_layer`). Enter pastes the dogear into the terminal you came from, without sending it, through `dogear ui --rex-target <block>`. Checked live in Rex 1.0.1 / Rex.app 1.0.2.
@@ -161,18 +175,6 @@ rex.bind("shift+cmd+o", "dogear")
 ```
 
 Then run `rex config reload`. [integrations/rex](integrations/rex/README.md) has the rest.
-
-### In Herdr
-
-Herdr is optional, and the best way to use Dogear. A `<n> dogears` button in the tab strip counts the focused session's dogears and opens a searchable list. Enter pastes a dogear into the prompt without sending it, and Cmd+Backspace or its `×` dismisses it. A ring beside each dogear fills as it ages, amber after a day and coral after three.
-
-`dogear setup` installs the mod when it finds Herdr, and `dogear herdr install` installs it alone. Then open it once on each layout you use, from the command palette (`Dogear`) or a shell:
-
-```
-herdr-app do mod.open '{"name":"dogear"}'
-```
-
-Bind `dogear.toggle` to open the list from the keyboard. `dogear herdr uninstall` removes the mod.
 
 ## How it works
 
@@ -188,16 +190,16 @@ dogear adopt 0198c0de     # take on one session's, by the start of its id
 dogear adopt --drop 0198  # delete them instead
 ```
 
-Outside Herdr, a session still running looks like one that ended. So there `dogear adopt` alone takes nothing and lists them for you to choose from. Inside Herdr it takes the last session's.
+A session still running looks like one that ended. So `dogear adopt` alone takes nothing and lists them for you to choose from.
 
 ## Known gaps
 
 - After `/clear` in Claude Code, dogears stay with the old session until Claude Code restarts.
 - A `dogear status` that ran in the last week, in any terminal, quiets the "Dogear: 3 open." line in every agent's replies.
-- Without the `env_vars` line, Codex shows no dogears in Herdr, and `dogear status` can't find its session by pane until `dogear` has run in its shell.
+- Without the `env_vars` line, `dogear status` can't find Codex's session by pane until `dogear` has run in its shell.
 - `dogear` in the shell of a Pi started from another agent's shell uses that agent's ledger. Pi's tools use Pi's.
-- A Claude Code background job opened with `claude attach` shows its dogears in no Herdr tab.
-- `dogear adopt --all` takes the dogears of running sessions too, unless a Herdr tab shows them. Check `--list` first.
+- A Claude Code background job is a session of its own, and starts without the dogears of the session it came from. `dogear adopt <id-prefix>` brings them over.
+- `dogear adopt --all` takes the dogears of running sessions too. Check `--list` first.
 - There is no Windows release.
 
 ## Development

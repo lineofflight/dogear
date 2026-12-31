@@ -1,14 +1,12 @@
 //! What a person at a shell sees. A command run as no agent session has
-//! a ledger of its own, the terminal's label inside Herdr and the
-//! workspace's file outside it, and reads beside it the dogears of every
-//! session in the workspace, each under its session: the agent, the
-//! session's id cut short, when it was last active, and how to resume it.
-//! `done` closes a dogear in whichever of them has it, and `--session`
-//! names one of them to work in.
+//! a ledger of its own, the workspace's file, and reads beside it the
+//! dogears of every session in the workspace, each under its session: the
+//! agent, the session's id cut short, when it was last active, and how to
+//! resume it. `done` closes a dogear in whichever of them has it, and
+//! `--session` names one of them to work in.
 //!
-//! A session's dogears are read as the session would read them now, what
-//! was dismissed on its terminal's label since gone, without touching its
-//! file, so looking never makes a session seem active.
+//! A session's dogears are read without touching its file, so looking
+//! never makes a session seem active.
 
 use crate::ledger::{self, Entry};
 use crate::store::{self, Error, Kept, Store};
@@ -21,7 +19,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 enum Source {
     /// The command's own ledger.
     Own(Store),
-    /// The workspace's file, where the command's own is a label.
+    /// Another workspace's file, where every workspace's is shown.
     Workspace(Store),
     Session(Kept),
 }
@@ -44,13 +42,12 @@ impl Group {
     /// The dogears of the session `kept`.
     pub(crate) fn of(kept: Kept) -> Group {
         Group {
-            dogears: kept.shown(),
+            dogears: kept.saved.dogears.clone(),
             source: Source::Session(kept),
         }
     }
 
-    /// Where the group's dogears are kept, to change them there: a
-    /// session's label with its file, where it still shows them.
+    /// Where the group's dogears are kept, to change them there.
     pub(crate) fn store(&self) -> Store {
         match &self.source {
             Source::Own(store) | Source::Workspace(store) => store.clone(),
@@ -64,7 +61,6 @@ impl Group {
             Source::Session(kept) => format!("session:{}", kept.id),
             Source::Own(store) | Source::Workspace(store) => match store {
                 Store::Session { id, .. } => format!("session:{id}"),
-                Store::Herdr { terminal } => format!("terminal:{terminal}"),
                 Store::Workspace { file, .. } => format!("workspace:{}", file.display()),
             },
         }
@@ -85,7 +81,6 @@ impl Group {
                 Store::Session { id, workspace, .. } => {
                     (format!("session · {}", short(id)), workspace.clone())
                 }
-                Store::Herdr { terminal } => (format!("terminal · {terminal}"), None),
                 Store::Workspace { root, .. } => (
                     "workspace".into(),
                     Some(root.to_string_lossy().into_owned()),
@@ -106,15 +101,8 @@ pub(crate) fn folder(workspace: &str) -> String {
     ledger::printable(&name.map_or(workspace.into(), |name| name.to_string_lossy()))
 }
 
-/// `own`, the command's ledger, first, then the workspace's file where
-/// `own` is a label, then every session in its workspace that has dogears
-/// open, the last used first.
-///
-/// A session file from before files named their workspace counts by its
-/// terminal, when that is `own`'s. Where `own` is a label that mirrors
-/// one of the sessions, all of it is under that session, what was handed
-/// over there since included, which the session takes on at its next
-/// read.
+/// `own`, the command's ledger, first, then every session in its
+/// workspace that has dogears open, the last used first.
 pub fn groups(own: &Store) -> Result<Vec<Group>, Error> {
     gather(own, false)
 }
@@ -122,56 +110,22 @@ pub fn groups(own: &Store) -> Result<Vec<Group>, Error> {
 /// `groups`, or, for `all`, `own` with every workspace's file and every
 /// session's, wherever it ran.
 pub(crate) fn gather(own: &Store, all: bool) -> Result<Vec<Group>, Error> {
-    let (terminal, workspace) = match own {
-        Store::Herdr { terminal } => (Some(terminal.clone()), store::current_workspace()),
-        Store::Workspace { root, .. } => (None, Some(root.to_string_lossy().into_owned())),
-        Store::Session {
-            terminal,
-            workspace,
-            ..
-        } => (terminal.clone(), workspace.clone()),
+    let workspace = match own {
+        Store::Workspace { root, .. } => Some(root.to_string_lossy().into_owned()),
+        Store::Session { workspace, .. } => workspace.clone(),
     };
-    let here = |kept: &Kept| match &kept.saved.workspace {
-        _ if all => true,
-        Some(_) => kept.saved.workspace == workspace,
-        None => terminal.is_some() && kept.saved.terminal == terminal,
-    };
-    let sessions: Vec<Group> = store::sessions()
+    let here = |kept: &Kept| all || (workspace.is_some() && kept.saved.workspace == workspace);
+    let sessions = store::sessions()
         .into_iter()
         .filter(|kept| here(kept) && !matches!(own, Store::Session { id, .. } if *id == kept.id))
         .map(Group::of)
-        .filter(|group| !group.dogears.is_empty())
-        .collect();
+        .filter(|group| !group.dogears.is_empty());
 
-    let dogears = match own {
-        Store::Herdr { terminal } => {
-            let label = store::read_label(terminal)?;
-            let listed = |id: &String| {
-                sessions
-                    .iter()
-                    .any(|group| group.session().unwrap().id == *id)
-            };
-            match label.session.as_ref().filter(|id| listed(id)) {
-                Some(_) => Vec::new(),
-                None => label.dogears,
-            }
-        }
-        _ => own.load()?,
-    };
     let mut groups = vec![Group {
         source: Source::Own(own.clone()),
-        dogears,
+        dogears: own.load()?,
     }];
-    // Inside Herdr, what a person left in the workspace outside it.
-    let files = match own {
-        _ if all => store::workspaces(),
-        Store::Herdr { .. } => std::env::current_dir()
-            .ok()
-            .and_then(|dir| Store::workspace(&dir).ok())
-            .into_iter()
-            .collect(),
-        _ => Vec::new(),
-    };
+    let files = if all { store::workspaces() } else { Vec::new() };
     for file in files.into_iter().filter(|file| file != own) {
         groups.push(Group {
             dogears: file.load()?,

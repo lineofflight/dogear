@@ -5,56 +5,8 @@ BIN="$(cd "$(dirname "$0")" && pwd)/dogear"
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
 
-export STATE_FILE="$TMP/state.json"
-cat > "$STATE_FILE" <<'JSON'
-{
-  "t8k": { "herdr.space": "sp1" },
-  "rig/t3": {}
-}
-JSON
-
-MOCK_HC="$TMP/hc"
-cat > "$MOCK_HC" <<'PY'
-#!/usr/bin/env python3
-import json, os, sys
-
-state_file = os.environ["STATE_FILE"]
-with open(state_file, "r", encoding="utf-8") as f:
-    state = json.load(f)
-
-args = sys.argv[1:]
-if args and args[0] == "get":
-    args = [a for a in args[1:] if a != "--json"]
-    term = args[0]
-    if term not in state:
-        sys.stderr.write(f'error: no terminal "{term}"\n')
-        sys.exit(3)
-    print(json.dumps({"address": term, "state": "live", "labels": state[term]}))
-    sys.exit(0)
-
-if args and args[0] == "label":
-    args = [a for a in args[1:] if a != "--json"]
-    term = args[0]
-    if term not in state:
-        sys.stderr.write(f'error: no terminal "{term}"\n')
-        sys.exit(3)
-    for kv in args[1:]:
-        k, v = kv.split("=", 1)
-        if v == "":
-            state[term].pop(k, None)
-        else:
-            state[term][k] = v
-    with open(state_file, "w", encoding="utf-8") as f:
-        json.dump(state, f)
-    print(json.dumps({"address": term, "state": "live", "labels": state[term]}))
-    sys.exit(0)
-
-sys.stderr.write(f"unexpected hc args: {args}\n")
-sys.exit(1)
-PY
-chmod +x "$MOCK_HC"
-
-export HC_BIN="$MOCK_HC"
+export HOME="$TMP"
+unset XDG_STATE_HOME
 
 fail() {
   echo "FAIL: $1" >&2
@@ -64,7 +16,7 @@ fail() {
 # The texts of the dogears `list --json` prints, as a JSON array. The binary
 # prints each dogear as an object, with its id and when it was added.
 texts() {
-  "$BIN" "$@" list --json | python3 -c '
+  "$BIN" list --json | python3 -c '
 import json, sys
 print(json.dumps([entry["t"] for entry in json.load(sys.stdin)], ensure_ascii=False))'
 }
@@ -75,13 +27,14 @@ numbered() {
   "$BIN" list | sed -E 's/^([0-9]+\. )\[[0-9a-f]{4}\] /\1/; s/ \((now|[0-9]+[mhd])\)$//'
 }
 
-# 1. Missing HC_TERMINAL_ID without --terminal lists the workspace's own, empty
+# 1. Outside Herdr it lists the workspace's own, empty
 set +e
 err_out="$(env -u HC_TERMINAL_ID "$BIN" list 2>&1)"
 rc=$?
 set -e
 [[ "$rc" -eq 0 && -z "$err_out" ]] || fail "expected an empty list without HC_TERMINAL_ID, got $rc ($err_out)"
 
+# Inside Herdr it keeps the same ledger: the terminal only names a pane.
 export HC_TERMINAL_ID="t8k"
 
 # 2. Empty list outputs nothing, --json outputs []
@@ -123,35 +76,13 @@ PY
 "$BIN" done "raphaëlstraat" >/dev/null
 [[ "$(texts)" == '["Line one line two"]' ]] || fail "substring done failed"
 
-# 6. Removing last item deletes herdr.dogear label completely
+# 6. Removing last item leaves an empty ledger
 "$BIN" done 1 >/dev/null
-python3 - "$STATE_FILE" <<'PY'
-import json, sys
-state = json.load(open(sys.argv[1]))
-assert "herdr.dogear" not in state["t8k"], f"expected herdr.dogear unset, got {state['t8k']}"
-PY
+[[ "$("$BIN" list --json)" == "[]" ]] || fail "expected [] once the last item is done"
 
-# 7. Corrupt label recovers cleanly
-python3 - "$STATE_FILE" <<'PY'
-import json, sys
-state = json.load(open(sys.argv[1]))
-state["t8k"]["herdr.dogear"] = "{not-valid-json"
-json.dump(state, open(sys.argv[1], "w"))
-PY
-[[ "$("$BIN" list)" == "" ]] || fail "corrupt label should degrade to empty list"
-"$BIN" add "Fresh item" >/dev/null
-[[ "$(texts)" == '["Fresh item"]' ]] || fail "corrupt label recovery on add failed"
-
-# 8. --terminal flag and clear
-"$BIN" --terminal rig/t3 add "Remote dogear" >/dev/null
-[[ "$(texts --terminal rig/t3)" == '["Remote dogear"]' ]] || fail "--terminal add/list failed"
+# 7. clear
+"$BIN" add "One" "Two" >/dev/null
 "$BIN" clear >/dev/null
-python3 - "$STATE_FILE" <<'PY'
-import json, sys
-state = json.load(open(sys.argv[1]))
-assert "herdr.dogear" not in state["t8k"], state["t8k"]
-remote = json.loads(state["rig/t3"]["herdr.dogear"])
-assert len(remote) == 1 and remote[0]["t"] == "Remote dogear" and isinstance(remote[0]["at"], int), remote
-PY
+[[ "$("$BIN" list --json)" == "[]" ]] || fail "clear left dogears"
 
 echo "PASS: all dogear CLI tests passed"
