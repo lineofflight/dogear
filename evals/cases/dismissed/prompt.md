@@ -1,8 +1,8 @@
 ---
-description: The user dismissed a dogear in the UI; the next turn moves on again, and it stays dropped.
+description: The user dismissed a dogear in the UI; asked what is open, the answer is the ledger's.
 tags: [dismissal]
 max_turns: 8
 allowed_tools: [Read]
 ---
 
-And what does 451 mean?
+What do we still have open?

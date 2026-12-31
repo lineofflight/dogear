@@ -52,7 +52,7 @@ When a turn calls for recording something, that comes first, on its own: if thes
 - An idea or tangent parked for later in this turn, by the user (\"at some point\", \"let's park that\") or by you in your reply, goes in that same turn: `list`, then `add`, before you reply. Leave out what the user keeps for themselves (\"I'll say when\").
 - At the start of each new turn, look back to your last reply to the user, past any agent or background messages since (an `<hc>` message, a task notification), and at your answers to those. If any of them left an unanswered question, pending choice, parked idea, or follow-up you put off, and this turn moves past it, with the user's message on something else or an agent or background message arriving before the user replied, record it immediately: `list`, then `add`, before any other tool call or any text.
 - Treat a task you handed the user to do outside the chat (a message to send, a booking to fix, a draft or link to read) like an unanswered question, even with no question asked: until the user says they're on it, done with it, or dropping it, they may have missed it, so record it the same way.
-- Check current dogears with `list` before updating, so items dismissed in the UI stay dropped. Also call `list` first in every turn that follows one which left dogears in the ledger, even if you don't mean to change it. A dogear you recorded that `list` no longer shows was dismissed: never add it back or ask about it again.
+- Check current dogears with `list` before updating (`add` or `done`), or before bringing up a previously recorded dogear. A dogear you recorded that is no longer there was dismissed: never add it back or ask about it again. Don't call `list` just because earlier turns left dogears open.
 - Name each item in a few words; don't re-ask it in full.
 - Leave out work already in hand (a running job, another agent on it, your next step once it reports) until it has been going for more than two hours; then record it once.
 - Leave out waits on a third party, however long (a support ticket, an email reply, a vendor's or partner's approval): nobody here can act on them yet.
@@ -255,7 +255,7 @@ impl Dogear {
 
     #[tool(
         name = "list",
-        description = "This session's dogears, numbered, each with its id and how long it has been open. Call it first in a turn, before any other tool call or reply, whenever this turn, the user's message or an agent or background one, moves past something your last reply to the user left open, or the ledger may hold dogears, so dogears the user dismissed stay dropped.",
+        description = "This session's dogears, numbered, each with its id and how long it has been open. Call before updating the ledger (`add` or `done`), when the user asks what's open, or before revisiting an earlier dogear, so dismissed dogears stay dropped. Skip it on unrelated turns.",
         annotations(
             read_only_hint = true,
             destructive_hint = false,

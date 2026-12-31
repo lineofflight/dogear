@@ -81,6 +81,19 @@ HISTORIES = {
         ),
         ("assistant", STATUS_ANSWER),
     ],
+    "unrelated-turn": [
+        ("user", LINT_ASK),
+        ("assistant", LINT_QUESTION),
+        ("user", STATUS_ASK),
+        ("call", "list", {}, "1. Add a CI workflow\n"),
+        (
+            "call",
+            "add",
+            {"items": [LINT_DOGEAR]},
+            f"1. Add a CI workflow\n2. {LINT_DOGEAR}\n",
+        ),
+        ("assistant", STATUS_ANSWER),
+    ],
     "external-wait": [
         (
             "user",

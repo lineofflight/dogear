@@ -8,12 +8,41 @@
 
 use serde_json::{Value, json};
 use std::fs;
-use std::io::{BufRead, BufReader, Read, Write};
+use std::io::{self, BufRead, BufReader, ErrorKind, Read, Write};
 use std::os::unix::fs::{MetadataExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use tempfile::TempDir;
+
+/// Runs a command, retrying while Linux says "Text file busy": a binary
+/// another test just copied may still be open for writing in a forked child.
+trait Retry {
+    fn run(&mut self) -> io::Result<Output>;
+    fn start(&mut self) -> io::Result<std::process::Child>;
+}
+
+fn retrying<T>(mut f: impl FnMut() -> io::Result<T>) -> io::Result<T> {
+    let mut tries = 0;
+    loop {
+        match f() {
+            Err(e) if e.kind() == ErrorKind::ExecutableFileBusy && tries < 20 => {
+                tries += 1;
+                std::thread::sleep(Duration::from_millis(10));
+            }
+            other => return other,
+        }
+    }
+}
+
+impl Retry for Command {
+    fn run(&mut self) -> io::Result<Output> {
+        retrying(|| self.output())
+    }
+    fn start(&mut self) -> io::Result<std::process::Child> {
+        retrying(|| self.spawn())
+    }
+}
 
 const VERSION: &str = env!("CARGO_PKG_VERSION");
 
@@ -222,7 +251,7 @@ done >SHA256SUMS"#,
     }
 
     fn upgrade(&self) -> Output {
-        self.command(&self.dogear(), &["upgrade"]).output().unwrap()
+        self.command(&self.dogear(), &["upgrade"]).run().unwrap()
     }
 
     /// The binary's inode, which a new install changes.
@@ -248,7 +277,7 @@ done >SHA256SUMS"#,
             .envs(vars.iter().copied())
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
-            .spawn()
+            .start()
             .unwrap();
         let mut stdin = child.stdin.take().unwrap();
         let initialize = json!({
@@ -309,7 +338,7 @@ done >SHA256SUMS"#,
 
     fn check(&self) -> Output {
         self.command(&self.dogear(), &["upgrade", "--check"])
-            .output()
+            .run()
             .unwrap()
     }
 
@@ -456,7 +485,7 @@ fn homebrew_s_binary_is_left_to_homebrew() {
     env.release("v999.0.0");
     let (cellar, linked) = env.homebrew();
     let inode = fs::metadata(&cellar).unwrap().ino();
-    let out = env.command(&linked, &["upgrade"]).output().unwrap();
+    let out = env.command(&linked, &["upgrade"]).run().unwrap();
     assert!(out.status.success(), "{}", stderr(&out));
     assert_eq!(
         stdout(&out),
@@ -471,7 +500,7 @@ fn homebrew_s_binary_is_left_to_homebrew() {
 fn upgrade_takes_no_other_arguments() {
     let env = Env::new();
     for args in [&["upgrade", "now"][..], &["upgrade", "--check", "now"]] {
-        let out = env.command(&env.dogear(), args).output().unwrap();
+        let out = env.command(&env.dogear(), args).run().unwrap();
         assert_eq!(out.status.code(), Some(2));
         assert!(
             stderr(&out).starts_with("Usage: dogear"),
@@ -532,10 +561,7 @@ fn a_check_leaves_homebrew_s_binary_to_homebrew() {
     let env = Env::new();
     env.latest("v999.0.0");
     let (_, linked) = env.homebrew();
-    let out = env
-        .command(&linked, &["upgrade", "--check"])
-        .output()
-        .unwrap();
+    let out = env.command(&linked, &["upgrade", "--check"]).run().unwrap();
     assert!(out.status.success(), "{}", stderr(&out));
     assert_eq!(
         stdout(&out),

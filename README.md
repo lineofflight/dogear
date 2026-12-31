@@ -104,7 +104,7 @@ Antigravity and Pi need files from this repository: see [integrations/agy](integ
 
 Herdr and tmux show the count for any of them. Where nothing does, a reply that added or closed a dogear ends with a line like "Dogear: 3 open."
 
-The instructions are tested on what an agent does, not only what it's told: 17 multi-turn cases, 3 runs each on Claude Sonnet in Claude Code. The last full runs passed 16 of 16 cases as inside Herdr and 16 of 16 as in a plain terminal; two cases apply to one place only.
+The instructions are tested on what an agent does, not only what it's told: 18 multi-turn cases, 3 runs each on Claude Sonnet in Claude Code. The last full runs passed 17 of 17 cases as inside Herdr and 17 of 17 as in a plain terminal; two cases apply to one place only.
 
 ## Your dogears
 
