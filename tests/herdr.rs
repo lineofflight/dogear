@@ -185,7 +185,7 @@ fn install_copies_the_mod_and_checks_it() {
     );
     assert!(out.contains(&env.mod_dir().display().to_string()), "{out}");
     // How to open it: the palette, or a key.
-    assert!(out.contains(r#""Dogear: Show""#), "{out}");
+    assert!(out.contains(r#""Show dogears""#), "{out}");
     assert!(out.contains(r#""cmd-shift-o": "mod.open:dogear""#), "{out}");
     assert!(
         out.contains("Cmd+Shift+P on macOS, Ctrl+Shift+P on Linux"),

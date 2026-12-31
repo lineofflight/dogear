@@ -76,7 +76,7 @@ const TARGETS: [Target; 6] = [
     (
         "Herdr",
         || herdr::setup(Mode::Setup),
-        r#"; open it with "Dogear: Show" in the command palette, or bind a key in keys.json: "cmd-shift-o": "mod.open:dogear""#,
+        r#"; open it with "Show dogears" in the command palette, or bind a key in keys.json: "cmd-shift-o": "mod.open:dogear""#,
     ),
     (
         "Rex",

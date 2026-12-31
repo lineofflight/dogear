@@ -11,7 +11,7 @@ local terminal = "com.superlogical.terminal"
 
 rex.action{
   name        = "dogear",
-  title       = "Dogear: Show",
+  title       = "Show dogears",
   description = "Pick a dogear and paste it into the focused terminal.",
   keywords    = "dogears pick",
   args        = { all = "boolean?" }, -- every workspace's dogears

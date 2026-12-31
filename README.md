@@ -153,7 +153,7 @@ Herdr and Rex each open the list over the terminal you're in, from a key, and pa
 
 ### In Herdr
 
-A mod opens the list in a popup, from the command palette (`Dogear: Show`) or a key. It lists the dogears of the focused terminal's workspace, each session's under its agent and id. Type to search. Enter pastes a dogear into the prompt without sending it, Cmd+Backspace or its `×` dismisses it, and Cmd+Z takes that back. A ring beside each dogear fills as it ages, amber after a day and coral after three.
+A mod opens the list in a popup, from the command palette (`Show dogears`) or a key. It lists the dogears of the focused terminal's workspace, each session's under its agent and id. Type to search. Enter pastes a dogear into the prompt without sending it, Cmd+Backspace or its `×` dismisses it, and Cmd+Z takes that back. A ring beside each dogear fills as it ages, amber after a day and coral after three.
 
 `dogear setup` installs the mod when it finds Herdr, and `dogear herdr install` installs it alone. To open it from the keyboard, bind a key in Herdr's `keys.json`:
 

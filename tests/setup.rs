@@ -362,7 +362,7 @@ fn snapshot(dir: &Path) -> BTreeMap<PathBuf, Vec<u8>> {
     files
 }
 
-const HERDR_SET_UP: &str = r#"Herdr: set up; open it with "Dogear: Show" in the command palette, or bind a key in keys.json: "cmd-shift-o": "mod.open:dogear""#;
+const HERDR_SET_UP: &str = r#"Herdr: set up; open it with "Show dogears" in the command palette, or bind a key in keys.json: "cmd-shift-o": "mod.open:dogear""#;
 
 const REX_SET_UP: &str = r#"Rex: set up; add require("dogear") and rex.bind("shift+cmd+o", "dogear") to init.lua, then run: rex config reload"#;
 

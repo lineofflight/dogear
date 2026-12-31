@@ -1,6 +1,6 @@
 // Dogear for Herdr: the dogears of the workspace the focused terminal is in,
 // its own and every session's there, as `dogear list --json` prints them,
-// in a popup. It opens from the command palette's "Dogear: Show" or a key
+// in a popup. It opens from the command palette's "Show dogears" or a key
 // bound to mod.open in keys.json, and the same closes it.
 //
 // The list opens where the command palette does, as the palette looks and
