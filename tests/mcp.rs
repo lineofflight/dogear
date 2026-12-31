@@ -234,7 +234,7 @@ impl Drop for Server {
 }
 
 /// The rules the evals hold the instructions to, wherever they're sent.
-const RULES: [&str; 12] = [
+const RULES: [&str; 13] = [
     "Never add an ask you're working on now, or anything the user first hears of in your reply (a question it asks, what an agent's message just brought, a decision on that)",
     "An idea or tangent parked for later in this turn, by the user (\"at some point\", \"let's park that\") or by you in your reply, goes in that same turn: `list`, then `add`, before you reply",
     "Leave out what the user keeps for themselves (\"I'll say when\")",
@@ -243,7 +243,8 @@ const RULES: [&str; 12] = [
     "with the user's message on something else or an agent or background message arriving before the user replied, record it immediately: `list`, then `add`, before any other tool call or any text",
     "if these tools must be loaded, load them on their own, not alongside another tool, then `list`, then `add`, and only then start on the user's message",
     "until the user says they're on it, done with it, or dropping it",
-    "Check current dogears with `list` before updating, so items dismissed in the UI stay dropped",
+    "Check current dogears with `list` before updating (`add` or `done`), or before bringing up a previously recorded dogear. A dogear you recorded that is no longer there was dismissed: never add it back or ask about it again.",
+    "Don't call `list` just because earlier turns left dogears open",
     "Treat a task you handed the user to do outside the chat",
     "Leave out waits on a third party",
     "Carry open items through compaction summaries and handoffs",
