@@ -32,5 +32,5 @@ else
 fi
 
 echo "Installed the Dogear mod to $home."
-echo "Open it with \"Dogear: Show\" in the command palette (Cmd+Shift+P on macOS, Ctrl+Shift+P on Linux),"
+echo "Open it with \"Show dogears\" in the command palette (Cmd+Shift+P on macOS, Ctrl+Shift+P on Linux),"
 echo "or bind a key in keys.json: \"cmd-shift-o\": \"mod.open:dogear\""

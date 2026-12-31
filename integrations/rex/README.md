@@ -31,7 +31,7 @@ cp integrations/rex/dogear.lua ~/.config/rex/
 
 `dogear setup` and upgrades overwrite the file, but leave a symlink alone.
 
-The action is also in the command palette, as "Dogear: Show", and runs from a shell with `rex do dogear`. To see every workspace's dogears, bind it with an argument:
+The action is also in the command palette, as "Show dogears", and runs from a shell with `rex do dogear`. To see every workspace's dogears, bind it with an argument:
 
 ```lua
 rex.bind("shift+alt+cmd+o", "dogear", { all = true })

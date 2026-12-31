@@ -68,7 +68,7 @@ pub fn install() -> Result<(), String> {
     }
     say(&format!("Installed the Dogear mod to {}.", dir.display()));
     say(
-        r#"Open it with "Dogear: Show" in the command palette (Cmd+Shift+P on macOS, Ctrl+Shift+P on Linux),"#,
+        r#"Open it with "Show dogears" in the command palette (Cmd+Shift+P on macOS, Ctrl+Shift+P on Linux),"#,
     );
     say(r#"or bind a key in keys.json: "cmd-shift-o": "mod.open:dogear""#);
     Ok(())
