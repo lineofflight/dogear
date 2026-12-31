@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { parseList, formatAge, ageStage, aged, sessionTag, entryKey, filterEntries, doneArgs, addArgs } from "../integrations/herdr/mods/dogear/logic.js";
+import { parseList, formatAge, ageStage, aged, sessionTag, entryKey, filterEntries, doneArgs, addArgs, fallbackCommand, REMOTE_SH } from "../integrations/herdr/mods/dogear/logic.js";
 
 const SESSION = "3f2a9c1b-0000-4000-8000-000000000001";
 
@@ -88,4 +88,23 @@ test("doneArgs and addArgs name the session a dogear is in, and none for the wor
   assert.deepEqual(doneArgs(claude), ["--session", SESSION, "done", "c4d5"]);
   assert.deepEqual(addArgs(own), ["add", "Decide retry limit"]);
   assert.deepEqual(addArgs(claude), ["--session", SESSION, "add", "Rotate the staging key"]);
+});
+
+test("fallbackCommand runs the binary in ~/.local/bin on this machine", () => {
+  for (const machine of [null, undefined]) {
+    assert.deepEqual(fallbackCommand(["list", "--json"], machine, "/Users/me"), {
+      bin: "/Users/me/.local/bin/dogear",
+      args: ["list", "--json"],
+    });
+  }
+});
+
+test("fallbackCommand runs dogear through sh on a remote machine, args kept whole", () => {
+  const args = ["add", "it's a $(bad) thing; rm -rf *", "two  words"];
+  assert.deepEqual(fallbackCommand(args, "rig", "/Users/me"), {
+    bin: "sh",
+    args: ["-c", REMOTE_SH, "_", ...args],
+  });
+  assert.match(REMOTE_SH, /\.local\/bin/);
+  assert.match(REMOTE_SH, /exec dogear "\$@"$/);
 });

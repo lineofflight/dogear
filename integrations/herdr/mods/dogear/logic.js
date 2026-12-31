@@ -87,3 +87,15 @@ export function doneArgs(entry) {
 export function addArgs(entry) {
   return entry.session ? ["--session", entry.session, "add", entry.text] : ["add", entry.text];
 }
+
+// Run by `sh -c` on a remote machine, whose bare non-interactive PATH may
+// lack where the installer puts `dogear`. The arguments follow as `$@`, so
+// none is ever read as shell.
+export const REMOTE_SH = 'PATH="${XDG_BIN_HOME:-$HOME/.local/bin}:/opt/homebrew/bin:/usr/local/bin:$PATH" exec dogear "$@"';
+
+// What to run when plain `dogear` can't be found: through `sh` on a machine,
+// else the binary in the home directory's `.local/bin`.
+export function fallbackCommand(args, machine, homeDir) {
+  if (machine) return { bin: "sh", args: ["-c", REMOTE_SH, "_", ...args] };
+  return { bin: `${homeDir}/.local/bin/dogear`, args };
+}

@@ -20,7 +20,7 @@
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input, ScrollHandle } from "gpui-base";
 import { exec, home, spaces, focused, theme, run, props, checking, window, closeOverlay } from "herdr";
-import { parseList, aged, sessionTag, entryKey, filterEntries, doneArgs, addArgs } from "./logic.js";
+import { parseList, fallbackCommand, aged, sessionTag, entryKey, filterEntries, doneArgs, addArgs } from "./logic.js";
 
 // The list, as the command palette: padding (less below, where the last row's
 // own height already leaves room), search box height, row height, and as many
@@ -64,7 +64,7 @@ export default class Dogear extends View {
     const space = spaces().find((s) => s.active);
     this.cwd = focused()?.cwd || space?.folder || null;
     this.machine = space?.machine ?? null;
-    this.bin = "dogear";
+    this.fallback = false;
 
     // The search box, as the palette's: it takes the keyboard as the list
     // opens (and again a moment later, as the palette does).
@@ -105,20 +105,27 @@ export default class Dogear extends View {
   }
 
   // Runs `dogear` where the focused terminal is. A Herdr started from the
-  // Dock may not have it on its PATH, so on this machine one that can't start
-  // is tried again where the installer puts it, and found there from then on.
+  // Dock, or a remote machine's bare non-interactive shell, may not have it on
+  // its PATH, so a run that can't start (or exits 127) is tried again where the
+  // installer puts it: the binary in ~/.local/bin here, a shell with the usual
+  // bin directories on its PATH on a remote machine. Found so, it is run so
+  // from then on.
   async call(args) {
     const options = { on: this.machine };
     if (this.cwd) options.cwd = this.cwd;
-    try {
-      return await exec(this.bin, args, options);
-    } catch (e) {
-      if (this.machine || this.bin !== "dogear") throw e;
-      const local = `${home()}/.local/bin/dogear`;
-      const result = await exec(local, args, options);
-      this.bin = local;
-      return result;
+    if (this.fallback) {
+      const next = fallbackCommand(args, this.machine, home());
+      return await exec(next.bin, next.args, options);
     }
+    let result = null;
+    try {
+      result = await exec("dogear", args, options);
+      if (result.code !== 127) return result;
+    } catch {}
+    const next = fallbackCommand(args, this.machine, home());
+    result = await exec(next.bin, next.args, options);
+    if (result.code !== 127) this.fallback = true;
+    return result;
   }
 
   // Reads the ledgers again, unless a change is under way or was made
