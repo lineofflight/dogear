@@ -561,10 +561,7 @@ fn a_check_leaves_homebrew_s_binary_to_homebrew() {
     let env = Env::new();
     env.latest("v999.0.0");
     let (_, linked) = env.homebrew();
-    let out = env
-        .command(&linked, &["upgrade", "--check"])
-        .run()
-        .unwrap();
+    let out = env.command(&linked, &["upgrade", "--check"]).run().unwrap();
     assert!(out.status.success(), "{}", stderr(&out));
     assert_eq!(
         stdout(&out),
