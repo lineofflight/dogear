@@ -3,17 +3,10 @@
 //! teach an agent when to use them, sent once, in `initialize`: those for
 //! where it runs, as `instructions` has them. There is no tool to clear
 //! the ledger, which is for a person to do, with `dogear clear`. Run by
-//! the agent, it inherits the
-//! agent's session id, `HC_TERMINAL_ID` and working directory, so it finds
-//! the same ledger the command line would there. An agent that names the
-//! session in each call instead, as Codex and Antigravity do in `_meta`,
-//! gets that session's.
-//!
-//! Inside Herdr the terminal's label shows a session's dogears only while
-//! its agent runs there: as the server ends, with the agent, it takes
-//! them off the label, and started by Claude Code, or by Pi with its
-//! extension, it puts its session's there at once, without waiting for a
-//! call.
+//! the agent, it inherits the agent's session id, pane and working
+//! directory, so it finds the same ledger the command line would there.
+//! An agent that names the session in each call instead, as Codex and
+//! Antigravity do in `_meta`, gets that session's.
 
 use crate::ledger::{self, Entry, now};
 use crate::store::{Error, Store};
@@ -26,11 +19,7 @@ use rmcp::{
     tool_router,
 };
 use std::io;
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex, mpsc};
-use std::thread;
-use std::time::Duration;
-use tokio::signal::unix::{SignalKind, signal};
+use std::sync::{Arc, Mutex};
 
 /// What the ledger is for, with two blanks: where the user sees it, and
 /// what follows from that.
@@ -59,36 +48,25 @@ When a turn calls for recording something, that comes first, on its own: if thes
 - Close an item with `done` once it's answered, done, or the user says to drop it. Close or update a background job's item in the turn its result lands.
 ";
 
-/// The rule for a dogear on the user's Herdr tab that the session's ledger
-/// doesn't hold, which only an agent inside Herdr can follow.
-const HERDR_RULE: &str = "- A dogear the user names, or one you finish, that `list` doesn't show is on their tab from elsewhere: close it there yourself in a shell, `dogear --terminal \"$HC_TERMINAL_ID\" done '<a few plain words of it>'`, rather than asking them to dismiss it. In a background job (`$CLAUDE_JOB_DIR` is set) that variable names another tab: use the id from `hc ls` whose `dogear --terminal <id> list` shows the dogear.
-";
-
 const LAST_RULE: &str = "- Carry open items through compaction summaries and handoffs.";
 
-/// How to keep the ledger, sent to every agent as it connects. `herdr` is
-/// whether the agent runs inside Herdr, where a dogear may sit on its tab
-/// from elsewhere. `ambient_surface` is whether the user sees their open
-/// dogears somewhere besides the agent's replies, a Herdr tab or a status
-/// line: without one, the agent says in a line when it changed them.
-pub fn instructions(herdr: bool, ambient_surface: bool) -> String {
+/// How to keep the ledger, sent to every agent as it connects.
+/// `ambient_surface` is whether the user sees their open dogears somewhere
+/// besides the agent's replies, a status line or an agent's own footer:
+/// without one, the agent says in a line when it changed them.
+pub fn instructions(ambient_surface: bool) -> String {
     let sight = if ambient_surface {
         IN_SIGHT
     } else {
         OUT_OF_SIGHT
     };
-    let herdr = if herdr { HERDR_RULE } else { "" };
-    format!("{LEDGER}{sight}\n\n{RULES}{herdr}{LAST_RULE}")
+    format!("{LEDGER}{sight}\n\n{RULES}{LAST_RULE}")
 }
 
-/// The instructions for where this process runs: inside Herdr when
-/// `HC_TERMINAL_ID` or, for a Claude Code background job, `CLAUDE_JOB_DIR`
-/// is set, and with the ledger in the user's sight as `status::ambient`
-/// has it.
+/// The instructions for where this process runs: with the ledger in the
+/// user's sight as `status::ambient` has it.
 pub fn instructions_here() -> String {
-    let job = std::env::var_os("CLAUDE_JOB_DIR").is_some_and(|dir| !dir.is_empty());
-    let herdr = crate::store::terminal_from_env().is_some() || job;
-    instructions(herdr, crate::status::ambient())
+    instructions(crate::status::ambient())
 }
 
 #[derive(Debug, serde::Deserialize, schemars::JsonSchema)]
@@ -135,28 +113,17 @@ const SESSION_META: [(&str, &str); 2] = [
     ("antigravity.google/root_conversation_id", "antigravity"),
 ];
 
-/// What a session's file calls the agent that calls itself `client`, for
-/// the agents known.
+/// What a session's file calls the agent that calls itself `client`, in
+/// `initialize` or beside `server/discover`, for the agents known.
 fn agent(client: &str) -> Option<&'static str> {
     match client {
-        CLAUDE_CODE => Some("claude-code"),
-        PI => Some("pi"),
+        "claude-code" => Some("claude-code"),
+        "pi" => Some("pi"),
         "codex-mcp-client" | "codex" => Some("codex"),
         "antigravity-client" | "antigravity" => Some("antigravity"),
         _ => None,
     }
 }
-
-/// What Claude Code calls itself, in `initialize` or beside
-/// `server/discover`.
-const CLAUDE_CODE: &str = "claude-code";
-
-/// What Pi calls itself.
-const PI: &str = "pi";
-
-/// How long the server's end waits for its sessions' dogears to leave
-/// their terminals: the work of milliseconds, unless `hc` hangs.
-const LEAVE: Duration = Duration::from_secs(2);
 
 /// Finds the ledger of a session, the server's own when none is named,
 /// as that of the agent named, where one is.
@@ -165,11 +132,6 @@ pub type Open = dyn Fn(Option<String>, Option<String>) -> Result<Store, Error> +
 #[derive(Clone)]
 pub struct Dogear {
     open: Arc<Open>,
-    /// The ledgers it was asked for, to leave their terminals as it ends.
-    served: Arc<Mutex<Vec<Store>>>,
-    /// Whether an agent whose session is in the environment has said it
-    /// is the agent.
-    met: Arc<AtomicBool>,
     /// The agent, once it has said who it is and is one known.
     agent: Arc<Mutex<Option<&'static str>>>,
     /// How to keep the ledger, where this server runs.
@@ -182,75 +144,34 @@ impl Dogear {
     pub fn new(open: Arc<Open>) -> Self {
         Self {
             open,
-            served: Arc::default(),
-            met: Arc::default(),
             agent: Arc::default(),
             instructions: instructions_here(),
             tool_router: Self::tool_router(),
         }
     }
 
-    /// The ledger of `session`, the server's own when none is named, as
-    /// `agent`'s, else that of the agent that said who it is. A session
-    /// served in another terminal until now, a background job whose
-    /// viewer left or changed, leaves that one first.
-    fn ledger(&self, session: Option<String>, agent: Option<&str>) -> Result<Store, Error> {
-        let met = self.agent.lock().ok().and_then(|agent| *agent);
-        let store = (self.open)(session, agent.or(met).map(String::from))?;
-        if let Ok(mut served) = self.served.lock()
-            && !served.contains(&store)
-        {
-            served.retain(|old| {
-                let moved = old.moved_to(&store);
-                if moved {
-                    let _ = old.leave();
-                }
-                !moved
-            });
-            served.push(store.clone());
-        }
-        Ok(store)
-    }
-
-    /// The ledger of the session a call is made in. An agent that names
-    /// the session beside the call is known by how it names it.
+    /// The ledger of the session a call is made in: the one named beside
+    /// the call, by an agent known by how it names it, else the server's
+    /// own, as that of the agent that said who it is.
     fn store(&self, context: &RequestContext<RoleServer>) -> Result<Store, Error> {
         let named = SESSION_META.iter().find_map(|(name, agent)| {
             let id = context.meta.get(*name).and_then(|id| id.as_str())?;
             Some((id.to_string(), *agent))
         });
         match named {
-            Some((session, agent)) => self.ledger(Some(session), Some(agent)),
-            None => self.ledger(None, None),
+            Some((session, agent)) => (self.open)(Some(session), Some(agent.into())),
+            None => {
+                let met = self.agent.lock().ok().and_then(|agent| *agent);
+                (self.open)(None, met.map(String::from))
+            }
         }
     }
 
-    /// The agent said it is `client`. Claude Code's server has its
-    /// session in the environment, so it loads that session's ledger now,
-    /// once, as its first call would: a resumed session's dogears show in
-    /// its terminal at once, and what another session left there goes.
-    /// In a task of its own, so the agent's answer doesn't wait for it.
-    ///
-    /// So does Pi's when Dogear's extension started it, which sets
-    /// `PI_SESSION_ID` and blanks the other agents' ids.
-    ///
-    /// Any other agent names its session only in a call. One started from
-    /// Claude Code's shell, a Pi without the extension included, inherits
-    /// that session's id, and loading its ledger here would take its label
-    /// from its own terminal.
+    /// The agent said it is `client`: its session's file names it.
     fn meet(&self, client: &str) {
         if let (Some(agent), Ok(mut met)) = (agent(client), self.agent.lock()) {
             *met = Some(agent);
         }
-        let in_env = client == CLAUDE_CODE
-            || client == PI && std::env::var("PI_SESSION_ID").is_ok_and(|id| !id.trim().is_empty());
-        if !in_env || self.met.swap(true, Ordering::Relaxed) {
-            return;
-        }
-        let server = self.clone();
-        tokio::spawn(async move {
-            let _ = server.ledger(None, None).and_then(|store| store.load());
-        });
     }
 
     #[tool(
@@ -336,7 +257,7 @@ impl ServerHandler for Dogear {
     }
 
     // The two ways an agent starts a server, each as rmcp answers it,
-    // but for meeting the agent.
+    // but for noting who the agent is.
 
     async fn initialize(
         &self,
@@ -362,60 +283,21 @@ impl ServerHandler for Dogear {
     }
 }
 
-/// Takes the sessions of `served` off their terminals' labels, as
-/// `Store::leave` does. Failures are silent, and one that hangs is left
-/// behind after `LEAVE`.
-fn leave(served: &Mutex<Vec<Store>>) {
-    let Ok(served) = served.lock().map(|mut served| std::mem::take(&mut *served)) else {
-        return;
-    };
-    let (done, left) = mpsc::channel();
-    thread::spawn(move || {
-        for store in served {
-            let _ = store.leave();
-        }
-        let _ = done.send(());
-    });
-    let _ = left.recv_timeout(LEAVE);
-}
-
 /// Serves the ledgers `open` finds over stdin and stdout until the agent
-/// hangs up or signals it to stop, then takes the sessions it served off
-/// their terminals. Agents stop a server either way: Claude Code with
-/// SIGINT, then SIGTERM, then a kill within half a second, its stdin
-/// left open; Codex and Antigravity by closing stdin, with SIGTERM
-/// beside or after.
+/// hangs up. A signal ends it as it would any process: nothing is left
+/// to tidy.
 pub fn serve(
     open: impl Fn(Option<String>, Option<String>) -> Result<Store, Error> + Send + Sync + 'static,
 ) -> io::Result<()> {
     let runtime = tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()?;
-    let server = Dogear::new(Arc::new(open));
-    let served = server.served.clone();
-    let result = runtime.block_on(async {
-        let mut interrupt = signal(SignalKind::interrupt())?;
-        let mut terminate = signal(SignalKind::terminate())?;
-        let mut hangup = signal(SignalKind::hangup())?;
-        let hung_up = async {
-            let service = server
-                .serve(rmcp::transport::stdio())
-                .await
-                .map_err(io::Error::other)?;
-            service.waiting().await.map_err(io::Error::other)?;
-            Ok(())
-        };
-        tokio::select! {
-            result = hung_up => result,
-            _ = interrupt.recv() => Ok(()),
-            _ = terminate.recv() => Ok(()),
-            _ = hangup.recv() => Ok(()),
-        }
-    });
-    // The signals stay caught, so one that follows doesn't cut this short.
-    leave(&served);
-    // After a signal a read of stdin is still waiting, and dropping the
-    // runtime would wait for it.
-    runtime.shutdown_background();
-    result
+    runtime.block_on(async {
+        let service = Dogear::new(Arc::new(open))
+            .serve(rmcp::transport::stdio())
+            .await
+            .map_err(io::Error::other)?;
+        service.waiting().await.map_err(io::Error::other)?;
+        Ok(())
+    })
 }

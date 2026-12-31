@@ -1,7 +1,7 @@
 //! `dogear ui` as a person runs it: what it refuses without a terminal,
 //! and, on a pseudo-terminal of its own, what each key does to the
-//! ledgers, to Herdr's label and to stdout, and how it leaves the
-//! terminal. What needs no terminal is tested in `src/ui.rs`.
+//! ledgers and to stdout, and how it leaves the terminal. What needs no
+//! terminal is tested in `src/ui.rs`.
 
 mod common;
 
@@ -12,7 +12,6 @@ use std::os::unix::fs::PermissionsExt;
 use std::path::PathBuf;
 use std::process::{Command, Output, Stdio};
 
-const T: Option<&str> = Some("t8k");
 const CC: &str = "3f2a9c1b-0000-4000-8000-000000000001";
 const CX: &str = "0199aaaa-1111-7000-8000-000000000002";
 
@@ -69,10 +68,10 @@ sys.stdout.buffer.write(drawn)
 
 /// Two dogears of a Claude Code session, and one of a Codex session used
 /// before it, as the dogears' own agents record them.
-fn workspace(terminal: Option<&str>) -> Env {
+fn workspace() -> Env {
     let env = Env::new();
     let codex = env
-        .command(None, &env.work())
+        .command(&env.work())
         .env("CODEX_THREAD_ID", CX)
         .args(["add", "Rename the CLI"])
         .output()
@@ -84,7 +83,7 @@ fn workspace(terminal: Option<&str>) -> Env {
         .open(env.session_path(CX))
         .unwrap();
     file.set_modified(used).unwrap();
-    env.session(CC, terminal, &["add", "Decide retry limit", "-h é PR"]);
+    env.session(CC, &["add", "Decide retry limit", "-h é PR"]);
     env
 }
 
@@ -115,7 +114,7 @@ struct Run {
 
 /// Runs `dogear <args>` on a terminal, taken through `steps`, with
 /// stdout in a file when `piped`. It must leave the terminal as it was.
-fn drive(env: &Env, terminal: Option<&str>, args: &[&str], steps: Value, piped: bool) -> Run {
+fn drive(env: &Env, args: &[&str], steps: Value, piped: bool) -> Run {
     let out: PathBuf = env.dir.path().join("out");
     let path = format!(
         "{}:/usr/bin:/bin:/usr/sbin:/sbin",
@@ -125,10 +124,9 @@ fn drive(env: &Env, terminal: Option<&str>, args: &[&str], steps: Value, piped: 
         .args(["-c", "command -v python3"])
         .output()
         .unwrap();
-    // The mocks alone are found, and `hc`'s `env python3`.
+    // On the PATH the run gets, the mocks alone are found.
     let python = PathBuf::from(String::from_utf8(python.stdout).unwrap().trim());
-    let path = format!("{path}:{}", python.parent().unwrap().display());
-    let mut cmd = env.command(terminal, &env.work());
+    let mut cmd = env.command(&env.work());
     let bin = cmd.get_program().to_os_string();
     let mut run = Command::new(&python);
     run.current_dir(env.work());
@@ -185,7 +183,7 @@ fn text(bytes: &[u8]) -> String {
 }
 
 fn run(env: &Env, args: &[&str]) -> Output {
-    env.command(None, &env.work())
+    env.command(&env.work())
         .args(args)
         .stdin(Stdio::null())
         .output()
@@ -215,7 +213,6 @@ fn help_names_it_and_flags_that_make_no_sense_are_refused() {
         &["ui", "--session"],
         &["ui", "--rex-target"],
         &["ui", "--print", "--rex-target", "b1"],
-        &["--terminal", "t8k", "ui"],
     ] {
         let out = run(&env, args);
         assert_eq!(out.status.code(), Some(2), "{args:?}");
@@ -226,7 +223,7 @@ fn help_names_it_and_flags_that_make_no_sense_are_refused() {
 
 #[test]
 fn without_a_terminal_or_a_session_that_is_there_it_says_so() {
-    let env = workspace(None);
+    let env = workspace();
     let out = run(&env, &["ui", "--print"]);
     assert_eq!(out.status.code(), Some(1));
     assert_eq!(text(&out.stderr), "dogear: ui needs a terminal\n");
@@ -240,42 +237,38 @@ fn without_a_terminal_or_a_session_that_is_there_it_says_so() {
 
 #[test]
 fn print_gives_the_dogear_picked_alone_to_stdout() {
-    let env = workspace(None);
+    let env = workspace();
     let steps = json!([
         ["wait", "quit"],
         ["send", "/cli"],
         ["wait", "clear"],
         ["send", "\r"]
     ]);
-    let run = drive(&env, None, &["pick", "--print"], steps, true);
+    let run = drive(&env, &["pick", "--print"], steps, true);
     assert_eq!(run.printed, "Rename the CLI\n");
     assert!(run.drawn.contains("claude-code · 3f2a9c1b"));
 
     // Nothing when none is picked.
     let steps = json!([["wait", "quit"], ["send", "q"]]);
-    assert_eq!(
-        drive(&env, None, &["ui", "--print"], steps, true).printed,
-        ""
-    );
+    assert_eq!(drive(&env, &["ui", "--print"], steps, true).printed, "");
 }
 
 #[test]
-fn a_dismissal_reaches_the_session_s_herdr_label_and_undo_brings_both_back() {
-    let env = workspace(T);
-    // Both of the session's, so its file and label go.
+fn a_dismissal_reaches_the_session_s_file_and_undo_brings_it_back() {
+    let env = workspace();
+    // Both of the session's, so its file goes.
     let steps = json!([
         ["wait", "quit"],
         ["send", "dd"],
         ["wait", "Dismissed"],
         ["send", "q"]
     ]);
-    drive(&env, T, &["ui"], steps, false);
-    assert_eq!((env.session_file(CC), env.label("t8k")), (None, None));
+    drive(&env, &["ui"], steps, false);
+    assert_eq!(env.session_file(CC), None);
     assert_eq!(texts(&env, CX), ["Rename the CLI"]);
 
-    let env = workspace(T);
+    let env = workspace();
     let then = env.session_file(CC).unwrap();
-    let mirror = env.mirror("t8k");
     let steps = json!([
         ["wait", "quit"],
         ["send", "dd"],
@@ -284,46 +277,17 @@ fn a_dismissal_reaches_the_session_s_herdr_label_and_undo_brings_both_back() {
         ["wait", "tored"],
         ["send", "\u{1b}"],
     ]);
-    drive(&env, T, &["ui"], steps, false);
-    let after = env.session_file(CC).unwrap();
-    for field in ["session", "terminal", "workspace", "agent"] {
-        assert_eq!(after[field], then[field], "{field}");
-        assert!(after[field].is_string(), "{field}");
+    drive(&env, &["ui"], steps, false);
+    // As it was: its dogears with their ids and times, and whose it is.
+    assert_eq!(env.session_file(CC).unwrap(), then);
+    for field in ["session", "workspace", "agent"] {
+        assert!(then[field].is_string(), "{field}");
     }
-    assert_eq!(texts(&env, CC), ["Decide retry limit", "-h é PR"]);
-    assert_eq!(env.label_texts("t8k"), ["Decide retry limit", "-h é PR"]);
-    let ids = |value: &Value| {
-        let dogears = value["dogears"].as_array().unwrap().clone();
-        dogears.iter().map(|e| e["id"].clone()).collect::<Vec<_>>()
-    };
-    assert_eq!(ids(&after), ids(&then));
-    assert_eq!(env.mirror("t8k"), mirror);
-}
-
-#[test]
-fn undo_leaves_alone_a_label_that_went_to_another_session() {
-    let env = workspace(T);
-    let bin = env!("CARGO_BIN_EXE_dogear");
-    let other = format!("CLAUDE_CODE_SESSION_ID=other {bin} add 'Of another'");
-    let steps = json!([
-        ["wait", "quit"],
-        ["send", "dd"],
-        ["wait", "Dismissed"],
-        ["wait", "odex"],
-        ["run", "sh", "-c", other],
-        ["send", "u"],
-        ["wait", "tored"],
-        ["send", "q"],
-    ]);
-    drive(&env, T, &["ui"], steps, false);
-    assert_eq!(env.label_texts("t8k"), ["Of another"]);
-    assert_eq!(env.mirror("t8k").unwrap()["session"], "other");
-    assert_eq!(texts(&env, CC), ["-h é PR"]);
 }
 
 #[test]
 fn a_dogear_added_or_closed_elsewhere_shows_while_it_is_open() {
-    let env = workspace(None);
+    let env = workspace();
     let bin = env!("CARGO_BIN_EXE_dogear");
     let steps = json!([
         ["wait", "quit"],
@@ -334,12 +298,12 @@ fn a_dogear_added_or_closed_elsewhere_shows_while_it_is_open() {
         ["wait", "work."],
         ["send", "\u{3}"],
     ]);
-    drive(&env, None, &["ui"], steps, false);
+    drive(&env, &["ui"], steps, false);
 }
 
 #[test]
 fn enter_copies_and_stays() {
-    let env = workspace(None);
+    let env = workspace();
     for name in ["pbcopy", "wl-copy"] {
         mock(&env, name, 0);
     }
@@ -349,7 +313,7 @@ fn enter_copies_and_stays() {
         ["wait", "Copied"],
         ["send", "q"],
     ]);
-    let run = drive(&env, None, &["ui"], steps, false);
+    let run = drive(&env, &["ui"], steps, false);
     let tool = if cfg!(target_os = "macos") {
         "pbcopy"
     } else {
@@ -368,22 +332,16 @@ fn enter_copies_and_stays() {
         ["wait", "Copied"],
         ["send", "q"]
     ]);
-    let run = drive(&env, None, &["ui"], steps, false);
+    let run = drive(&env, &["ui"], steps, false);
     assert!(run.drawn.contains("\x1b]52;c;RGVjaWRlIHJldHJ5IGxpbWl0\x07"));
 }
 
 #[test]
 fn a_rex_target_gets_the_dogear_with_no_enter_and_a_failure_shows() {
-    let env = workspace(None);
+    let env = workspace();
     mock(&env, "rex", 0);
     let steps = json!([["wait", "paste"], ["send", "j\r"]]);
-    drive(
-        &env,
-        None,
-        &["ui", "--rex-target", "block:b1"],
-        steps,
-        false,
-    );
+    drive(&env, &["ui", "--rex-target", "block:b1"], steps, false);
     assert_eq!(told(&env, "rex.args"), "send\n-b\nblock:b1\n--\n-h é PR\n");
     assert_eq!(told(&env, "rex.in"), "");
 
@@ -394,26 +352,26 @@ fn a_rex_target_gets_the_dogear_with_no_enter_and_a_failure_shows() {
         ["wait", "block"],
         ["send", "q"]
     ]);
-    let run = drive(&env, None, &["ui", "--rex-target=b1"], steps, false);
+    let run = drive(&env, &["ui", "--rex-target=b1"], steps, false);
     assert!(run.drawn.contains("rex:"));
 }
 
 #[test]
 fn it_shows_one_session_s_or_every_workspace_s_when_asked() {
-    let env = workspace(None);
+    let env = workspace();
     let other = env.dir.path().join("other");
     fs::create_dir_all(other.join(".git")).unwrap();
     let added = env
-        .command(None, &other)
+        .command(&other)
         .args(["add", "Elsewhere"])
         .output()
         .unwrap();
     assert!(added.status.success());
 
     let quit = || json!([["wait", "quit"], ["send", "q"]]);
-    let run = drive(&env, None, &["ui"], quit(), false);
+    let run = drive(&env, &["ui"], quit(), false);
     assert!(run.drawn.contains("Rename") && !run.drawn.contains("Elsewhere"));
-    let run = drive(&env, None, &["ui", "--all"], quit(), false);
+    let run = drive(&env, &["ui", "--all"], quit(), false);
     for part in [
         "workspaces",
         "Rename",
@@ -427,7 +385,7 @@ fn it_shows_one_session_s_or_every_workspace_s_when_asked() {
         &["ui", "--session", "0199"][..],
         &["--session", "0199", "ui"],
     ] {
-        let run = drive(&env, None, args, quit(), false);
+        let run = drive(&env, args, quit(), false);
         assert!(run.drawn.contains("Rename") && !run.drawn.contains("Decide"));
     }
 }

@@ -1,8 +1,8 @@
 #!/bin/sh
 # Install the Dogear mod into Herdr from this checkout: the mod's runtime
 # files to $HERDR_APP_HOME/mods/dogear, then check the mod with herdr-app.
-# It needs no layout of its own: it shows on whichever layout it is opened
-# on, stock main included.
+# It needs no layout of its own: its list opens over whichever layout shows,
+# stock main included.
 #
 # HERDR_APP_HOME  Herdr's home (default: ~/.config/herdr-app)
 # HERDR_APP_BIN   the herdr-app that checks the mod (default: the one on
@@ -32,5 +32,5 @@ else
 fi
 
 echo "Installed the Dogear mod to $home."
-echo "Open it once on each layout you use: herdr-app do mod.open '{\"name\":\"dogear\"}'"
-echo "(or Dogear in the command palette, Cmd+Shift+P on macOS, Ctrl+Shift+P on Linux). It comes back with that layout from then on."
+echo "Open it with \"Dogear: Show\" in the command palette (Cmd+Shift+P on macOS, Ctrl+Shift+P on Linux),"
+echo "or bind a key in keys.json: \"cmd-shift-o\": \"mod.open:dogear\""

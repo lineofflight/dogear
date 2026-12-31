@@ -1,6 +1,6 @@
 //! `dogear herdr install` and `dogear herdr uninstall`, run with their own
-//! home, a mock `herdr-app` that logs its calls, and a mock `hc` that
-//! fails, so nothing of the user's Herdr or ledgers is read or written.
+//! home and a mock `herdr-app` that logs its calls, so nothing of the
+//! user's Herdr or ledgers is read or written.
 
 use std::fs;
 use std::os::unix::fs::PermissionsExt;
@@ -43,10 +43,6 @@ impl Env {
                 "echo \"$*\" >>'{}'\necho 'error: bad mod' >&2\nexit 1",
                 env.log("herdr-app").display()
             ),
-        );
-        env.script(
-            "hc",
-            &format!("echo \"$*\" >>'{}'\nexit 1", env.log("hc").display()),
         );
         env
     }
@@ -100,7 +96,6 @@ impl Env {
             .current_dir(self.dir.path())
             .env("HOME", self.home())
             .env("HERDR_APP_BIN", self.path("herdr-app"))
-            .env("HC_BIN", self.path("hc"))
             .env_remove("HERDR_APP_HOME")
             .env_remove("HC_TERMINAL_ID");
         for var in XDG.iter().chain(&dogear::store::SESSION_VARS) {
@@ -189,10 +184,9 @@ fn install_copies_the_mod_and_checks_it() {
         [format!("check {}", env.mod_dir().display())]
     );
     assert!(out.contains(&env.mod_dir().display().to_string()), "{out}");
-    assert!(
-        out.contains(r#"herdr-app do mod.open '{"name":"dogear"}'"#),
-        "{out}"
-    );
+    // How to open it: the palette, or a key.
+    assert!(out.contains(r#""Dogear: Show""#), "{out}");
+    assert!(out.contains(r#""cmd-shift-o": "mod.open:dogear""#), "{out}");
     assert!(
         out.contains("Cmd+Shift+P on macOS, Ctrl+Shift+P on Linux"),
         "{out}"
@@ -409,7 +403,7 @@ fn uninstall_refuses_a_symlink() {
 }
 
 #[test]
-fn herdr_never_touches_ledgers_or_hc() {
+fn herdr_never_touches_ledgers() {
     let env = Env::new();
     for args in [&["install"][..], &["uninstall"]] {
         let out = env
@@ -420,7 +414,6 @@ fn herdr_never_touches_ledgers_or_hc() {
             .unwrap();
         assert!(out.status.success(), "{}", stderr(&out));
     }
-    assert!(env.calls("hc").is_empty(), "{:?}", env.calls("hc"));
     assert!(!env.home().join(".local").exists());
 }
 

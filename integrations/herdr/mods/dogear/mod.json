@@ -1,6 +1,6 @@
 {
   "place": "none",
-  "title": "dogear",
-  "overlay": { "kind": "window", "frame": "none" },
-  "palette": [{ "title": "Dogear", "command": "mod.open", "args": { "name": "dogear" }, "words": "dogear dogears" }]
+  "title": "Dogear",
+  "overlay": { "kind": "popup", "at": "top", "offset": 60, "width": 620 },
+  "palette": [{ "title": "Dogear: Show", "command": "mod.open", "args": { "name": "dogear" }, "words": "dogear dogears show" }]
 }

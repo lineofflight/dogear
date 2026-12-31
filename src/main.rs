@@ -5,14 +5,13 @@
 //! `dogear upgrade` and `dogear herdr`.
 
 use dogear::adopt::{self, Orphan};
-use dogear::job;
 use dogear::ledger::{self, now};
 use dogear::store::{self, Error, Store};
 use dogear::workspace;
 use std::io::{IsTerminal, Write};
 use std::process::ExitCode;
 
-const USAGE: &str = "Usage: dogear [--terminal <id> | --session <id-prefix>] [list [--json] | add <text>... | done <idx-id-or-match>... | clear | ui [--all] [--session <id-prefix>] [--print | --rex-target <block>] | adopt [--list | --all | <id-prefix>] | adopt --drop [--all | <id-prefix>] | status [--json] [--session <id>] [--color=auto|always|never] | instructions | doctor | mcp | setup | upgrade [--check] | herdr install | herdr uninstall]";
+const USAGE: &str = "Usage: dogear [--session <id-prefix>] [list [--json] | add <text>... | done <idx-id-or-match>... | clear | ui [--all] [--session <id-prefix>] [--print | --rex-target <block>] | adopt [--list | --all | <id-prefix>] | adopt --drop [--all | <id-prefix>] | status [--json] [--session <id>] [--color=auto|always|never] | instructions | doctor | mcp | setup | upgrade [--check] | herdr install | herdr uninstall]";
 
 const HELP: &str = "
 Commands:
@@ -29,11 +28,9 @@ Commands:
   ui --print                 Print the dogear picked and exit, rather than copy it
   ui --rex-target <block>    Paste it into that Rex block and exit
   adopt <id-prefix>          Take on the dogears of the ended session whose id starts so
-  adopt                      Inside Herdr, those of the last session to end here
   adopt --all                Take on those of every ended session
   adopt --list               Print them, changing nothing
-  adopt --drop [...]         Delete them instead: <id-prefix>, --all, or inside
-                             Herdr the last one's
+  adopt --drop [...]         Delete them instead: <id-prefix> or --all
   status [--json]            Print how many are open and the oldest's age, as
                              \"3 open · 2d\", for a status line; nothing with none
   instructions               Print what mcp tells an agent here
@@ -46,7 +43,6 @@ Commands:
   herdr uninstall            Remove the Herdr mod
 
 Options:
-  --terminal <id>            Use that Herdr terminal's ledger, to hand a dogear over
   --session <id-prefix>      Use the ledger of that session in this workspace
   -h, --help                 Print this help
   -V, --version              Print the version
@@ -104,16 +100,7 @@ fn adopt(store: &Store, args: &[String]) -> Option<Result<(), Error>> {
     if (list && args.len() > 1) || (all && prefix.is_some()) {
         return None;
     }
-    // Only a Herdr terminal's label tells a session still running from
-    // one that ended.
-    let told_apart = match store {
-        Store::Herdr { .. } => true,
-        Store::Session { terminal, .. } => terminal.is_some(),
-        Store::Workspace { .. } => false,
-    };
-
     let mut orphans = adopt::find(store);
-    let mut left = 0;
     if let Some(prefix) = prefix {
         orphans = match adopt::pick(orphans, prefix) {
             Ok(orphan) => vec![orphan],
@@ -122,16 +109,13 @@ fn adopt(store: &Store, args: &[String]) -> Option<Result<(), Error>> {
     } else if orphans.is_empty() {
         eprintln!("dogear: no orphaned dogears");
         return Some(Ok(()));
-    } else if !list && !all && !told_apart {
-        // Picking the last used here could empty the ledger of a session
-        // at work, so the choice is the person's.
+    } else if !list && !all {
+        // Nothing tells a session at work from one that ended, and taking
+        // one's dogears empties its ledger, so the choice is the person's.
         print(&orphans.iter().map(describe).collect::<String>());
         return Some(Err(Error::new(
-            "dogear: outside Herdr a session still running looks like one that ended; say which to take by its <id-prefix>, or --all",
+            "dogear: a session still running looks like one that ended; say which to take by its <id-prefix>, or --all",
         )));
-    } else if !list && !all {
-        left = orphans.len() - 1;
-        orphans.truncate(1);
     }
 
     if list {
@@ -145,22 +129,12 @@ fn adopt(store: &Store, args: &[String]) -> Option<Result<(), Error>> {
             Ok(())
         }));
     }
-    Some(adopt::take(store, orphans).map(|entries| {
-        print(&ledger::numbered(&entries, now()));
-        if left > 0 {
-            let sessions = if left == 1 {
-                "session remains"
-            } else {
-                "sessions remain"
-            };
-            eprintln!("dogear: {left} older orphaned {sessions} (run `dogear adopt --list`)");
-        }
-    }))
+    Some(adopt::take(store, orphans).map(|entries| print(&ledger::numbered(&entries, now()))))
 }
 
 /// Whose dogears a command works on.
 enum Scope {
-    /// One ledger: an agent session's, or the one named.
+    /// One ledger: an agent session's, its own or the one named.
     Ledger(Store),
     /// A person at a shell, as no agent session: every session's in the
     /// workspace to read and close in, and this ledger of their own to
@@ -255,7 +229,7 @@ fn ledger_command(scope: &Scope, cmd: &str, args: &[String]) -> Option<Result<u8
                 Ok(u8::from(refused(&done.missed, &done.ambiguous)))
             })
         }
-        (Scope::Ledger(store) | Scope::Workspace(store), "clear") => store.clear().map(|()| 0),
+        (Scope::Ledger(store) | Scope::Workspace(store), "clear") => store.save(&[]).map(|()| 0),
         (Scope::Ledger(store) | Scope::Workspace(store), "adopt") => {
             adopt(store, args)?.map(|()| 0)
         }
@@ -264,18 +238,13 @@ fn ledger_command(scope: &Scope, cmd: &str, args: &[String]) -> Option<Result<u8
 }
 
 fn run(argv: &[String]) -> u8 {
-    let (mut terminal, mut session) = (None, None);
+    let mut session = None;
     let mut i = 0;
     while let Some(arg) = argv.get(i) {
-        let named = |name: &str| match arg.strip_prefix(name)?.strip_prefix('=') {
-            Some(id) => Some((Some(id), 1)),
-            None if arg == name => Some((argv.get(i + 1).map(String::as_str), 2)),
-            None => None,
-        };
-        let (flag, (id, used)) = if let Some(named) = named("--terminal") {
-            (&mut terminal, named)
-        } else if let Some(named) = named("--session") {
-            (&mut session, named)
+        let (id, used) = if let Some(id) = arg.strip_prefix("--session=") {
+            (Some(id), 1)
+        } else if arg == "--session" {
+            (argv.get(i + 1).map(String::as_str), 2)
         } else if arg == "-h" || arg == "--help" {
             print(&format!("{USAGE}\n{HELP}"));
             return 0;
@@ -288,18 +257,14 @@ fn run(argv: &[String]) -> u8 {
         let Some(id) = id else {
             return usage();
         };
-        *flag = Some(id.trim().to_string());
+        session = Some(id.trim().to_string());
         i += used;
     }
     let (cmd, args) = match argv[i..].split_first() {
         Some((cmd, args)) => (cmd.as_str(), args),
         None => ("list", &[][..]),
     };
-    let terminal = terminal.filter(|id| !id.is_empty());
     let session = session.filter(|id| !id.is_empty());
-    if terminal.is_some() && session.is_some() {
-        return usage();
-    }
 
     // The agents' configs, the Herdr mod's files and the binary, which no
     // ledger has a part in. `setup --refresh` is for `upgrade` to run with
@@ -352,10 +317,6 @@ fn run(argv: &[String]) -> u8 {
             print(&format!("{USAGE}\n{HELP}"));
             return 0;
         }
-        // It shows a person every session's dogears, not one terminal's.
-        if terminal.is_some() {
-            return usage();
-        }
         return match dogear::ui::Options::parse(args, session) {
             Some(options) => match dogear::ui::run(options) {
                 Ok(()) => 0,
@@ -365,32 +326,18 @@ fn run(argv: &[String]) -> u8 {
         };
     }
 
-    // A terminal given outright is that terminal's label, whoever asks:
-    // how one session hands a dogear to another. Else the ledger of the
-    // session the command runs in, which a call to the MCP server may
-    // name itself, with the agent whose session it is; with no session,
-    // the terminal's label inside Herdr and the workspace's file outside
-    // it. The terminal is the one the environment names, but in a Claude
-    // Code background job, found anew for each call, as a job's can
-    // change while its server runs.
-    let named = terminal.is_some();
-    let open = move |named: Option<String>, agent: Option<String>| match &terminal {
-        Some(terminal) => Ok(Store::Herdr {
-            terminal: terminal.clone(),
-        }),
-        None => {
-            let (session, agent) = match named {
-                Some(session) => (Some(session), agent),
-                None => (
-                    store::session_from_env(),
-                    agent.or_else(store::agent_from_env),
-                ),
-            };
-            let place = job::place(session.as_deref(), store::terminal_from_env());
-            Ok(Store::open(session, place.terminal)?
-                .moved_from(place.origin)
-                .by(agent))
-        }
+    // The ledger of the session the command runs in, which a call to the
+    // MCP server may name itself, with the agent whose session it is;
+    // with no session, the workspace's file.
+    let open = |named: Option<String>, agent: Option<String>| {
+        let (session, agent) = match named {
+            Some(session) => (Some(session), agent),
+            None => (
+                store::session_from_env(),
+                agent.or_else(store::agent_from_env),
+            ),
+        };
+        Ok(Store::open(session)?.by(agent))
     };
     if cmd == "mcp" {
         if session.is_some() {
@@ -406,13 +353,12 @@ fn run(argv: &[String]) -> u8 {
         };
     }
     // A session named is that one, wherever the command runs. As an
-    // agent's session, or with a terminal named, a command works on that
-    // ledger alone; as neither, on the workspace's.
+    // agent's session a command works on that ledger alone; as none, on
+    // the workspace's.
     let scope = match &session {
         Some(prefix) => workspace::session(prefix).map(Scope::Ledger),
         None => open(None, None).map(|store| match store {
             Store::Session { .. } => Scope::Ledger(store),
-            store if named => Scope::Ledger(store),
             store => Scope::Workspace(store),
         }),
     };

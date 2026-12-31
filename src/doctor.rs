@@ -82,13 +82,11 @@ fn ago(at: u64) -> String {
 
 /// The terminals this runs in, by what each names its pane or tab.
 fn terminal() -> String {
-    let mut found: Vec<String> = store::terminal_from_env()
-        .map(|id| format!("Herdr {id}"))
-        .into_iter()
-        .collect();
+    let mut found = Vec::new();
     for (var, kind) in PANE_VARS {
         let id = env::var(var).ok().filter(|id| !id.trim().is_empty());
         let name = match kind {
+            "herdr" => "Herdr",
             "rex" => "Rex",
             "tmux" => "tmux",
             _ => "Zellij",
@@ -104,29 +102,23 @@ fn terminal() -> String {
 
 /// Whose dogears a command run here reads and changes.
 fn scope() -> String {
-    match (store::session_from_env(), store::terminal_from_env()) {
-        (Some(id), _) => {
+    match store::session_from_env() {
+        Some(id) => {
             let agent = store::agent_from_env().unwrap_or_else(|| "agent".into());
             format!("session {} ({agent})", short(&id))
         }
-        (None, Some(terminal)) => {
-            format!("every session in this workspace, and terminal {terminal}'s label")
-        }
-        (None, None) => "every session in this workspace, and the workspace's own ledger".into(),
+        None => "every session in this workspace, and the workspace's own ledger".into(),
     }
 }
 
 /// Where the user sees their dogears besides an agent's replies.
 fn surface() -> String {
-    let mut found = Vec::new();
-    if store::terminal_from_env().is_some() {
-        found.push("Herdr".to_string());
-    }
+    let mut found: Vec<String> = Vec::new();
     if status::declared() {
         found.push("the agent's own (DOGEAR_SURFACE)".into());
     }
     if let Some(at) = status::seen() {
-        let stale = if status::ambient() || !found.is_empty() {
+        let stale = if status::ambient() {
             ""
         } else {
             ", too long to count"

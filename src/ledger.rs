@@ -1,8 +1,7 @@
-//! The ledger: its entries, as Herdr's `herdr.dogear` label holds them, and
-//! what adding and closing do to them. Each entry has a short id, four
-//! hex digits made from its text, so it stays the same wherever the entry
-//! is read, also by something that dropped it, as Herdr's mod does when it
-//! dismisses another.
+//! The ledger: its entries, as a file holds them, and what adding and
+//! closing do to them. Each entry has a short id, four hex digits made
+//! from its text, so it stays the same wherever the entry is read, also
+//! from a file that has none.
 
 use serde::Serialize;
 use serde_json::Value;
@@ -30,8 +29,8 @@ pub fn now() -> u64 {
 
 /// `text` on one line, every run of whitespace one space, and with no
 /// control characters: a dogear is printed to a terminal, and anyone may
-/// have written it (an agent's call, `--terminal <id> add`, a label), an
-/// escape sequence included.
+/// have written it (an agent's call, a file edited by hand), an escape
+/// sequence included.
 pub fn normalize(text: &str) -> String {
     let shown: String = text
         .chars()
@@ -134,8 +133,7 @@ fn entry(item: &Value) -> Option<Entry> {
     })
 }
 
-/// The entries as the label holds them, and as `list --json` prints
-/// them: compact JSON.
+/// The entries as `list --json` prints them: compact JSON.
 pub fn serialize(entries: &[Entry]) -> String {
     serde_json::to_string(entries).expect("entries serialize")
 }
@@ -453,7 +451,7 @@ mod tests {
         let unique: HashSet<_> = ids(&entries).into_iter().collect();
         assert_eq!(unique.len(), 3);
         assert!(entries.iter().all(|e| is_id(&e.id)));
-        // Read back with the ids dropped, as Herdr's mod leaves them.
+        // Read back with the ids dropped, as a file from before ids has them.
         assert_eq!(
             ids(&parse(r#"["Old one", "New one", "Another"]"#)),
             ids(&entries)

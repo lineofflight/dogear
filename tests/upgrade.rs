@@ -126,7 +126,6 @@ exit 2"#,
                 env.path("latest.json").display()
             ),
         );
-        env.mock("hc", "exit 1");
         env
     }
 
@@ -242,8 +241,7 @@ done >SHA256SUMS"#,
             .env(
                 "DOGEAR_RELEASE_BASE_URL",
                 format!("file://{}", self.path("release").display()),
-            )
-            .env("HC_BIN", self.path("mocks/hc"));
+            );
         for var in CLEARED.iter().chain(&dogear::store::SESSION_VARS) {
             cmd.env_remove(var);
         }

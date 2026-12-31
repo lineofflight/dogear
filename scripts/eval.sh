@@ -3,19 +3,17 @@
 # plugin eval`, against `dogear mcp` built from here. Each case resumes a
 # session from its history.jsonl, so its prompt is the turn under test.
 # The server keeps workspace ledgers in a throwaway state directory, one
-# per run's workspace, and never touches Herdr: HC_TERMINAL_ID is unset
-# and blanked for it, and so are the agents' session ids, since a
+# per run's workspace: the agents' session ids are unset for it, since a
 # scaffold seeds a run's ledger before its session has one.
 # DOGEAR_NO_UPDATE keeps it from looking for a release each day.
 #
-# The server's instructions depend on where it runs, so the suite runs
-# as one of two places, DOGEAR_EVAL_PLACE:
+# The server's instructions depend on whether the user sees the ledger,
+# so the suite runs as one of two places, DOGEAR_EVAL_PLACE:
 #
-#   herdr (the default): every rule, as inside Herdr, where the user
-#     sees the ledger, so no no-surface-reply case.
-#   plain: as in a plain terminal with no status line, where there is no
-#     Herdr rule, so no tab-dogear case, and a reply says when it changed
-#     the ledger.
+#   in-sight (the default): as where a status line, a prompt or an
+#     extension shows the ledger, so no no-surface-reply case.
+#   plain: as in a plain terminal with no status line, where a reply says
+#     when it changed the ledger. Every case.
 #
 # Usage: scripts/eval.sh [claude plugin eval options...]
 #
@@ -29,11 +27,11 @@
 # DOGEAR_EVAL_OUT sets the results directory.
 set -eu
 
-place=${DOGEAR_EVAL_PLACE:-herdr}
+place=${DOGEAR_EVAL_PLACE:-in-sight}
 case "$place" in
-  herdr | plain) ;;
+  in-sight | plain) ;;
   *)
-    echo "DOGEAR_EVAL_PLACE is herdr or plain, not $place" >&2
+    echo "DOGEAR_EVAL_PLACE is in-sight or plain, not $place" >&2
     exit 2
     ;;
 esac
@@ -50,7 +48,6 @@ cleanup() {
 trap cleanup EXIT
 trap 'exit 130' INT TERM
 
-unset HC_TERMINAL_ID
 mkdir -p "$out" "$work/state"
 cargo build --quiet --manifest-path "$root/Cargo.toml" --bin dogear
 
@@ -58,54 +55,48 @@ cargo build --quiet --manifest-path "$root/Cargo.toml" --bin dogear
 # whose only server is this binary. Named dogear, with a server named
 # dogear, its tools are mcp__plugin_dogear_dogear__*, as the graders expect.
 # Server and scaffolds both run its bin/dogear, which keeps its ledgers in
-# the throwaway state, never reaches the user's Herdr terminal and never
-# upgrades itself: a scaffold gets none of this script's environment, and
-# finds it beside itself. Run as no agent session, both keep the run's
-# workspace's ledger.
+# the throwaway state and never upgrades itself: a scaffold gets none of
+# this script's environment, and finds it beside itself. Run as no agent
+# session, both keep the run's workspace's ledger.
 #
-# With Herdr out of reach, what makes the server send Herdr's rule is a
-# background job's folder, here one that isn't there, so it names no tab
-# and the ledger stays in its file; DOGEAR_SURFACE says the user sees it.
-# A plain terminal has neither, nor a pane to find a session by.
+# DOGEAR_SURFACE says the user sees the ledger. A plain terminal has none,
+# nor a pane to find a session by.
 mkdir -p "$work/plugin/.claude-plugin" "$work/plugin/bin"
 printf '{"name": "dogear", "version": "0.0.0"}\n' >"$work/plugin/.claude-plugin/plugin.json"
-if [ "$place" = herdr ]; then
-  where="CLAUDE_JOB_DIR='$work/no-job' DOGEAR_SURFACE=1"
+if [ "$place" = in-sight ]; then
+  where="DOGEAR_SURFACE=1"
 else
-  where="-u CLAUDE_JOB_DIR -u DOGEAR_SURFACE"
+  where="-u DOGEAR_SURFACE"
 fi
 cat >"$work/plugin/bin/dogear" <<EOF
 #!/bin/sh
 exec env -u CLAUDE_CODE_SESSION_ID -u ANTIGRAVITY_CONVERSATION_ID -u CODEX_THREAD_ID -u PI_SESSION_ID \\
-  -u REX_BLOCK -u TMUX_PANE -u ZELLIJ_PANE_ID $where \\
-  XDG_STATE_HOME='$work/state' HC_TERMINAL_ID= HC_BIN=false DOGEAR_NO_UPDATE=1 \\
+  -u HC_TERMINAL_ID -u REX_BLOCK -u TMUX_PANE -u ZELLIJ_PANE_ID -u CLAUDE_JOB_DIR $where \\
+  XDG_STATE_HOME='$work/state' DOGEAR_NO_UPDATE=1 \\
   '$root/target/debug/dogear' "\$@"
 EOF
 chmod +x "$work/plugin/bin/dogear"
 printf '{"mcpServers": {"dogear": {"command": "%s", "args": ["mcp"]}}}\n' \
   "$work/plugin/bin/dogear" >"$work/plugin/.mcp.json"
 cp -R "$root/evals/cases" "$work/plugin/evals"
-# The case only the other place has instructions for.
-case "$place" in
-  herdr) rm -r "$work/plugin/evals/no-surface-reply" ;;
-  plain) rm -r "$work/plugin/evals/tab-dogear" ;;
-esac
+# The case only a plain terminal has instructions for.
+if [ "$place" = in-sight ]; then
+  rm -r "$work/plugin/evals/no-surface-reply"
+fi
 
 # The cases are this repo's own, so their scaffold scripts may run. Every
 # grader is a regex or a tool count, so no judge model is needed.
-# --allow-tools takes a list, so it comes last. Of shell commands only
-# dogear is granted, to the one case that allows Bash. A run's shell has
-# this script's PATH, so the plugin's dogear goes first on it: the
-# installed one would be another build, and could reach Herdr.
+# --allow-tools takes a list, so it comes last. No shell is granted, so
+# no run reaches the installed dogear and the user's own ledgers.
 tool=mcp__plugin_dogear_dogear_
 status=0
-PATH="$work/plugin/bin:$PATH" claude plugin eval "$work/plugin" \
+claude plugin eval "$work/plugin" \
   --trust-plugin --mocks off --scaffold --no-publish \
   --runs 3 --concurrency 3 --ablation none --model sonnet --threshold 1 \
   --output-dir "$out" --report "$out/report.html" \
   "$@" \
   --allow-tools "${tool}_list" "${tool}_add" "${tool}_done" \
-  Read Edit 'Bash(dogear:*)' || status=$?
+  Read Edit || status=$?
 
 # The exit code says only whether the eval reached its threshold. The
 # result file says more, so it decides too: the eval passes only when it

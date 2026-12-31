@@ -131,7 +131,7 @@ done
 [ "$(cat "$work/herdr-app.log")" = "check $app/mods/dogear" ] ||
   fail "herdr install.sh did not check the mod: $(cat "$work/herdr-app.log")"
 case $out in
-  *"herdr-app do mod.open '{\"name\":\"dogear\"}'"*) ;;
+  *'"cmd-shift-o": "mod.open:dogear"'*) ;;
   *) fail "herdr install.sh did not say how to open the mod: $out" ;;
 esac
 

@@ -311,9 +311,9 @@
     .row .fresh { font-weight: 400; color: var(--muted); }
     .row .day { color: var(--amber); }
 
-    /* A corner of Herdr: the tab strip with "<n> dogears" at its right, and
-       the list over an empty stage under it. The stage keeps its height with
-       the list closed, so nothing below moves. */
+    /* A corner of Herdr: the key that opens the list, and the list over an
+       empty stage under it. The stage keeps its height with the list closed,
+       so nothing below moves. */
     .herdr {
       display: flex;
       flex-direction: column;
@@ -375,7 +375,7 @@
       font: 0.75rem/1 var(--mono);
     }
 
-    .tab-strip {
+    .strip {
       display: flex;
       justify-content: flex-end;
       align-items: center;
@@ -633,10 +633,10 @@
         </div>
       </section>
 
-      <section class="demo" aria-label="Dogear in Herdr">
+      <section class="demo" aria-label="Dogear in Herdr and Rex">
         <div class="herdr">
-          <div class="tab-strip">
-            <button type="button" class="toggle" aria-expanded="true" aria-controls="card">4 dogears</button>
+          <div class="strip">
+            <button type="button" class="toggle" aria-expanded="true" aria-controls="card" aria-label="Shift Command O: show or hide the list">⇧⌘O</button>
           </div>
           <div class="stage">
             <div class="card" id="card">
@@ -668,13 +668,13 @@
                 </li>
               </ul>
               <p class="empty" id="no-match" hidden>Nothing matches “<span></span>”.</p>
-              <p class="empty" id="no-dogears" hidden>No dogears in this session. <button type="button" class="reset">Reset</button></p>
+              <p class="empty" id="no-dogears" hidden>No dogears here. <button type="button" class="reset">Reset</button></p>
             </div>
           </div>
         </div>
         <div class="caption">
-          <h2>Better still in Herdr.</h2>
-          <p>Herdr is optional. With it, a button beside the tabs counts the focused session’s dogears and opens this list. Each ring fills as its dogear waits, amber after a day and coral after three. Enter pastes a dogear into the prompt without sending it. Hover or tap to dismiss one.</p>
+          <h2>A key away in Herdr and Rex.</h2>
+          <p>In Herdr, a key opens this list over the terminal you’re in. Each ring fills as its dogear waits, amber after a day and coral after three. Hover or tap to dismiss one. In Rex, a key opens <code>dogear ui</code> in a floating layer. In both, Enter pastes a dogear into the prompt without sending it.</p>
         </div>
       </section>
 
@@ -696,13 +696,13 @@
             <tr><th scope="row">Other MCP</th><td>workspace</td><td>reply</td><td>not yet</td></tr>
           </tbody>
         </table>
-        <p>tmux and Herdr show the count for any of them. Codex was checked with <code>codex exec</code>, and Pi against a stand-in model. Another agent that runs stdio MCP servers takes the command <code>dogear mcp</code>, and has to show its model the server’s instructions. The <a href="https://github.com/lineofflight/dogear#compatibility">README</a> has the details and the known gaps.</p>
+        <p>tmux shows the count for any of them. Codex was checked with <code>codex exec</code>, and Pi against a stand-in model. Another agent that runs stdio MCP servers takes the command <code>dogear mcp</code>, and has to show its model the server’s instructions. The <a href="https://github.com/lineofflight/dogear#compatibility">README</a> has the details and the known gaps.</p>
       </section>
 
       <section class="agent">
         <h2>Tested on what agents do</h2>
         <dl class="scores">
-          <div><dt>as inside Herdr</dt><dd>17/17</dd></div>
+          <div><dt>with the ledger in sight</dt><dd>16/16</dd></div>
           <div><dt>as in a plain terminal</dt><dd>17/17</dd></div>
         </dl>
         <p>Each case is a conversation that pivots, parks an idea or settles a question, and checks what the agent did with the ledger. A case passes when all three runs do. The runs are Claude Sonnet in Claude Code; other agents get the same instructions but aren’t scored.</p>
@@ -780,8 +780,8 @@
       });
     }
 
-    // The list: "<n> dogears" opens and closes it, the search box filters it
-    // as you type, any case, × dismisses a dogear, Esc closes it and Reset
+    // The list: the key opens and closes it, the search box filters it as
+    // you type, any case, × dismisses a dogear, Esc closes it and Reset
     // brings the dogears back. A touch shows a row's × as a hover would.
     const toggle = document.querySelector('.toggle');
     const card = document.getElementById('card');
@@ -801,8 +801,6 @@
         if (!row.hidden) shown++;
       }
       const n = rows.length;
-      toggle.textContent = `${n} ${n === 1 ? 'dogear' : 'dogears'}`;
-      toggle.hidden = !n;
       noDogears.hidden = n > 0;
       noMatch.hidden = !n || shown > 0;
       noMatch.querySelector('span').textContent = query;
@@ -822,7 +820,7 @@
     search.addEventListener('input', update);
 
     card.addEventListener('keydown', (e) => {
-      if (e.key !== 'Escape' || toggle.hidden) return;
+      if (e.key !== 'Escape') return;
       e.preventDefault();
       show(false);
       toggle.focus();
