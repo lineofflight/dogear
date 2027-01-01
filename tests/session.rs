@@ -182,6 +182,17 @@ fn a_corrupt_file_reads_as_empty_and_starts_over() {
 }
 
 #[test]
+fn a_read_leaves_a_file_with_only_old_fields_on_disk() {
+    let env = Env::new();
+    let path = env.session_path(S);
+    fs::create_dir_all(path.parent().unwrap()).unwrap();
+    let old = r#"{"session":"5e55-10","loops":[{"t":"Old","at":1}],"terminal":"herdr:t1"}"#;
+    fs::write(&path, old).unwrap();
+    assert_eq!(env.session(S, &["list"]), "");
+    assert_eq!(fs::read_to_string(&path).unwrap(), old);
+}
+
+#[test]
 fn files_of_sessions_unused_for_a_month_go_when_another_is_written() {
     let env = Env::new();
     env.session("ended", &["add", "Never closed"]);

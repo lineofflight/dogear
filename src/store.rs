@@ -440,6 +440,11 @@ impl Store {
                     agent: agent.clone().or_else(|| saved.agent.clone()),
                     pane: pane.clone().or_else(|| saved.pane.clone()),
                 };
+                if now.dogears.is_empty() {
+                    // A read never deletes a file: it may be one a newer or
+                    // older server wrote, or corrupt.
+                    return Ok(now.dogears);
+                }
                 if now == saved {
                     touch(file);
                 } else {

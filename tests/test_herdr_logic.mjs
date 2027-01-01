@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { parseList, formatAge, ageStage, aged, sessionTag, entryKey, filterEntries, doneArgs, addArgs, fallbackCommand, REMOTE_SH } from "../integrations/herdr/mods/dogear/logic.js";
+import { parseList, formatAge, ageStage, aged, sessionTag, entryKey, filterEntries, doneArgs, addArgs, fallbackCommand, REMOTE_SH, resolveLocation } from "../integrations/herdr/mods/dogear/logic.js";
 
 const SESSION = "3f2a9c1b-0000-4000-8000-000000000001";
 
@@ -107,4 +107,26 @@ test("fallbackCommand runs dogear through sh on a remote machine, args kept whol
   });
   assert.match(REMOTE_SH, /\.local\/bin/);
   assert.match(REMOTE_SH, /exec dogear "\$@"$/);
+});
+
+test("resolveLocation prefers the foreground folder and the terminal's machine", () => {
+  const f = { pane: "p1", shown: "rig/t16v", cwd: "/home/deploy" };
+  const panes = [{ pane: "p1", cwd: "/home/deploy" }];
+  const terms = [{ address: "rig/t16v", cwd: "/home/deploy", foreground: { cwd: "/home/deploy/code/isbnio" } }];
+  const spaces = [{ active: true, folder: "/wrong", machine: "local" }];
+  assert.deepEqual(resolveLocation(f, panes, terms, spaces), { cwd: "/home/deploy/code/isbnio", machine: "rig" });
+});
+
+test("resolveLocation falls back from pane to focused to space to null", () => {
+  const spaces = [{ active: true, folder: "/space", machine: "rig" }];
+  assert.equal(resolveLocation({ pane: "p1", cwd: "/f" }, [{ pane: "p1", cwd: "/pane" }], [], spaces).cwd, "/pane");
+  assert.equal(resolveLocation({ pane: "p1", cwd: "/f" }, [{ pane: "p1" }], [], spaces).cwd, "/f");
+  assert.deepEqual(resolveLocation({ pane: "p1" }, [{ pane: "p1" }], [], spaces), { cwd: "/space", machine: "rig" });
+  assert.deepEqual(resolveLocation(null, [], [], []), { cwd: null, machine: null });
+});
+
+test("resolveLocation takes a layout terminal block's machine from its address", () => {
+  const spaces = [{ active: true, folder: "/space", machine: "other" }];
+  assert.equal(resolveLocation({ pane: null, terminal: "t7" }, [], [], spaces).machine, null);
+  assert.equal(resolveLocation({ pane: null, terminal: "rig/t7" }, [], [], spaces).machine, "rig");
 });
