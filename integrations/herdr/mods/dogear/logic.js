@@ -99,3 +99,16 @@ export function fallbackCommand(args, machine, homeDir) {
   if (machine) return { bin: "sh", args: ["-c", REMOTE_SH, "_", ...args] };
   return { bin: `${homeDir}/.local/bin/dogear`, args };
 }
+
+// Where `dogear` runs: the folder and machine of what the user is in. The
+// terminal's foreground process's folder wins over its shell's, then the
+// pane's, the focused item's and the active space's. `f` is `focused()`.
+export function resolveLocation(f, panesList, terminalsList, spacesList) {
+  const space = spacesList.find((s) => s.active) ?? null;
+  const pane = f?.pane ? panesList.find((p) => p.pane === f.pane) ?? null : null;
+  const addr = f?.shown || f?.terminal || pane?.terminal || null;
+  const term = addr ? terminalsList.find((t) => t.address === addr) ?? null : null;
+  const cwd = term?.foreground?.cwd || pane?.cwd || f?.cwd || space?.folder || null;
+  const machine = addr && addr.includes("/") ? addr.split("/")[0] : (f?.pane === null ? null : (space?.machine ?? null));
+  return { cwd, machine };
+}

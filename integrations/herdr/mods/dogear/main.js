@@ -19,8 +19,8 @@
 
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input, ScrollHandle } from "gpui-base";
-import { exec, home, spaces, focused, theme, run, props, checking, window, closeOverlay } from "herdr";
-import { parseList, fallbackCommand, aged, sessionTag, entryKey, filterEntries, doneArgs, addArgs } from "./logic.js";
+import { exec, home, spaces, panes, terminals, focused, theme, run, props, checking, window, closeOverlay } from "herdr";
+import { parseList, fallbackCommand, aged, sessionTag, entryKey, filterEntries, doneArgs, addArgs, resolveLocation } from "./logic.js";
 
 // The list, as the command palette: padding (less below, where the last row's
 // own height already leaves room), search box height, row height, and as many
@@ -61,9 +61,9 @@ export default class Dogear extends View {
     this.shown = [];
     // Where `dogear` runs: the focused terminal's folder, else the shown
     // space's, on that space's machine. Found once, as the list opens.
-    const space = spaces().find((s) => s.active);
-    this.cwd = focused()?.cwd || space?.folder || null;
-    this.machine = space?.machine ?? null;
+    const loc = resolveLocation(focused(), panes(), terminals(), spaces());
+    this.cwd = loc.cwd;
+    this.machine = loc.machine;
     this.fallback = false;
 
     // The search box, as the palette's: it takes the keyboard as the list
